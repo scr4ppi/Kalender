@@ -8,6 +8,9 @@
   <!-- Tailwind CSS für responsives, hochwertiges Styling -->
   <script src="https://cdn.tailwindcss.com"></script>
 
+  <!-- PDF.js zum automatischen Rendern von Seite 1 hinterlegter Gutschein-PDFs als Bild -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
   <!-- Dezente, edle Schriftkombination mit sauberem System-Fallback -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -48,7 +51,7 @@
     };
   </script>
 
-  <style>
+  <style id="mainAppStyle">
     :root {
       --bg-dark: #0b1713;
       --bg-mid: #12241d;
@@ -339,6 +342,16 @@
           <span>💬</span>
           <span id="secretThoughtCounterText">1 Gedanke</span>
         </button>
+
+        <button
+          id="secretChestCounter"
+          type="button"
+          onclick="switchMainTab('chests')"
+          class="hidden items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-300/45 text-amber-100 text-xs sm:text-sm font-medium hover:bg-amber-500/30 transition cursor-pointer"
+        >
+          <span>🔐</span>
+          <span id="secretChestCounterText">1 Truhen-Code</span>
+        </button>
       </div>
     </section>
 
@@ -356,6 +369,9 @@
       <!-- Dynamische Tabs: standardmäßig unsichtbar bis zum 1. Fund -->
       <button id="navTabVouchers" type="button" onclick="switchMainTab('vouchers')" class="hidden flex-1 min-w-[148px] py-3 px-4 rounded-xl font-medium text-xs sm:text-sm transition cursor-pointer items-center justify-center gap-2">
         🎁 Meine Gutscheine
+      </button>
+      <button id="navTabChests" type="button" onclick="switchMainTab('chests')" class="hidden flex-1 min-w-[148px] py-3 px-4 rounded-xl font-medium text-xs sm:text-sm transition cursor-pointer items-center justify-center gap-2">
+        🔐 Truhen-Codes
       </button>
       <button id="navTabThoughts" type="button" onclick="switchMainTab('thoughts')" class="hidden flex-1 min-w-[148px] py-3 px-4 rounded-xl font-medium text-xs sm:text-sm transition cursor-pointer items-center justify-center gap-2">
         💬 Ehrliche Gedanken
@@ -569,6 +585,19 @@
       <div id="thoughtsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
     </section>
 
+    <!-- =========================================================================
+         TAB 6: TRUHEN-CODES (ERST SICHTBAR AB 1. FUND, KEINE GESAMTZAHL)
+         ========================================================================= -->
+    <section id="viewChests" class="hidden surface-card rounded-3xl p-5 sm:p-7 mb-8">
+      <div class="mb-5">
+        <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-amber-100">Truhen-Codes</h2>
+        <p class="text-xs sm:text-sm text-cream/70 mt-0.5">
+          Alle bisher entdeckten Zahlenkombinationen für die Truhen-Schlösser auf einen Blick.
+        </p>
+      </div>
+      <div id="chestsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+    </section>
+
     <!-- Dezenter Footer -->
     <footer class="text-center text-xs text-cream/40 pb-8 pt-2 space-y-2">
       <p>Für Laura — frohe Weihnachten</p>
@@ -625,12 +654,12 @@
         type="button"
         onclick="closeMessageModal()"
         aria-label="Schließen"
-        class="absolute top-4 right-4 w-10 h-10 rounded-full bg-spruce-950/80 border border-champagne-400/25 text-champagne-200 hover:bg-champagne-400/15 flex items-center justify-center cursor-pointer"
+        class="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-spruce-950/85 border border-champagne-400/25 text-champagne-200 hover:bg-champagne-400/15 flex items-center justify-center cursor-pointer"
       >
         ✕
       </button>
 
-      <div class="text-center mb-4">
+      <div id="modalStandardHeader" class="text-center mb-4">
         <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
           <span id="modalNumBadge" class="px-3 py-1 rounded-full text-[11px] tracking-wider uppercase bg-spruce-800 border border-champagne-400/30 text-champagne-200">Baum Nr. 1</span>
           <span id="modalCodeBadge" class="px-3 py-1 rounded-full text-[11px] font-mono tracking-widest bg-spruce-950/90 border border-champagne-400/20 text-champagne-300">A7K2</span>
@@ -639,23 +668,68 @@
         <h3 id="modalTitle" class="font-serif text-3xl sm:text-4xl font-semibold champagne-title">Titel</h3>
       </div>
 
-      <div class="bg-spruce-950/65 border border-champagne-400/15 rounded-2xl p-5 sm:p-6 mb-5">
+      <div id="modalTextWrap" class="bg-spruce-950/65 border border-champagne-400/15 rounded-2xl p-5 sm:p-6 mb-5">
         <p id="modalText" class="text-sm sm:text-base leading-relaxed text-cream/95 text-center whitespace-pre-line"></p>
       </div>
 
-      <!-- Gutschein-Block (komplett ohne Gesamtzahl) -->
-      <div id="voucherBox" class="hidden rounded-2xl p-5 border border-champagne-300/60 voucher-glow text-center mb-5">
-        <p class="text-[11px] tracking-[0.2em] uppercase text-champagne-200 font-semibold mb-1">
-          🎁 Gutschein für Laura
-        </p>
-        <h4 id="voucherTitle" class="font-serif text-2xl font-semibold text-cream mb-1"></h4>
-        <p id="voucherDesc" class="text-xs sm:text-sm text-cream/80 mb-4"></p>
+      <!-- Gutschein-Ansicht (nur Bild + Code + PDF-Download-Button) -->
+      <div id="voucherBox" class="hidden space-y-4 mb-5 pt-2">
+        <!-- Gutschein-Bild (eigenes Bild oder automatisch gerenderte Seite 1 der PDF) -->
+        <div class="relative rounded-2xl overflow-hidden bg-spruce-950/85 border border-champagne-300/45 shadow-xl flex items-center justify-center min-h-[210px]">
+          <div id="voucherPdfLoading" class="hidden py-12 text-xs text-champagne-200/80 tracking-wide">
+            Gutschein-Vorschau wird geladen …
+          </div>
+          <img
+            id="voucherImgPreview"
+            alt="Gutschein"
+            class="hidden w-full max-h-[52vh] object-contain"
+          />
+          <canvas
+            id="voucherPdfCanvas"
+            class="hidden w-full h-auto max-h-[52vh] object-contain block"
+          ></canvas>
+        </div>
+
+        <!-- Code-Anzeige mit Kopier-Button -->
+        <div class="rounded-2xl bg-spruce-950/80 border border-champagne-400/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="text-center sm:text-left min-w-0">
+            <p class="text-[10px] uppercase tracking-[0.22em] text-champagne-300/80 font-semibold">Code</p>
+            <p id="voucherCodeDisplay" class="font-mono text-2xl sm:text-3xl font-bold tracking-[0.2em] text-cream break-all">G3X7</p>
+          </div>
+          <button
+            id="copyVoucherCodeBtn"
+            type="button"
+            onclick="copyCurrentVoucherCode()"
+            class="shrink-0 px-4 py-2.5 rounded-xl bg-spruce-900 border border-champagne-400/35 text-champagne-200 hover:bg-champagne-400/15 text-xs font-medium transition cursor-pointer"
+          >
+            Code kopieren
+          </button>
+        </div>
+
+        <!-- PDF Download-Button -->
         <button
           id="downloadVoucherBtn"
           type="button"
           class="w-full py-3.5 px-5 rounded-xl font-semibold text-sm text-spruce-950 bg-gradient-to-r from-champagne-200 via-champagne-300 to-champagne-400 hover:brightness-105 shadow cursor-pointer"
         >
-          Gutschein als PDF herunterladen
+          📄 Gutschein als PDF herunterladen
+        </button>
+      </div>
+
+      <!-- Truhen-Schloss-Block (komplett ohne Gesamtzahl) -->
+      <div id="chestBox" class="hidden rounded-2xl p-5 border border-amber-300/55 bg-gradient-to-br from-amber-500/18 via-spruce-900/90 to-spruce-950/95 text-center mb-5">
+        <p class="text-[11px] tracking-[0.22em] uppercase text-amber-200 font-semibold mb-1">
+          🔐 Schloss-Kombination entdeckt
+        </p>
+        <h4 id="chestLabelTitle" class="font-serif text-2xl font-semibold text-cream mb-3">Truhe #1</h4>
+        <div id="chestDigitsWrap" class="flex items-center justify-center gap-2.5 my-3"></div>
+        <button
+          id="copyChestCodeBtn"
+          type="button"
+          onclick="copyCurrentChestCode()"
+          class="mt-2 px-4 py-2 rounded-xl bg-spruce-950/85 border border-amber-300/40 text-amber-100 hover:bg-spruce-900 text-xs font-medium transition cursor-pointer"
+        >
+          Kombination kopieren
         </button>
       </div>
 
@@ -704,30 +778,89 @@
   </div>
 
   <!-- =========================================================================
-       MODAL 4: ERWEITERTER ADMIN-BEREICH (4 TABS)
+       MODAL 4: ERWEITERTER ADMIN-BEREICH (4 TABS + BOTSCHAFTS-EDITOR)
        ========================================================================= -->
   <div id="adminOverlay" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-md overflow-y-auto p-3 sm:p-6">
     <div class="max-w-6xl mx-auto surface-card rounded-3xl p-5 sm:p-7 animate-fade-up">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-champagne-400/20 pb-4 mb-5">
         <div>
           <h2 class="font-serif text-2xl sm:text-3xl font-semibold champagne-title">Verwaltung — Für Laura</h2>
-          <p class="text-xs text-cream/65">Benachrichtigungen, QR-Code & Einladungskarte, 100 Bäume konfigurieren, Test & Reset</p>
+          <p class="text-xs text-cream/65">Botschaften schreiben, Farben festlegen, Benachrichtigungen testen & fertige Website speichern</p>
         </div>
-        <button type="button" onclick="closeAdminOverlay()" class="px-4 py-2 rounded-xl bg-spruce-950 border border-champagne-400/30 text-champagne-200 text-sm hover:bg-champagne-400/15 cursor-pointer">
-          Schließen ✕
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportFinalHtmlFile()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-champagne-200 to-champagne-400 text-spruce-950 font-semibold text-xs sm:text-sm hover:brightness-105 shadow cursor-pointer">
+            💾 Fertige Website (index.html) speichern
+          </button>
+          <button type="button" onclick="closeAdminOverlay()" class="px-4 py-2 rounded-xl bg-spruce-950 border border-champagne-400/30 text-champagne-200 text-sm hover:bg-champagne-400/15 cursor-pointer">
+            Schließen ✕
+          </button>
+        </div>
       </div>
 
       <!-- Admin-Navigation (4 Tabs) -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-6">
-        <button id="adminTabNotifyBtn" type="button" onclick="switchAdminTab('notify')" class="py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer">1. Benachrichtigungen</button>
-        <button id="adminTabQrBtn" type="button" onclick="switchAdminTab('qr')" class="py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer">2. QR-Code & Karte</button>
-        <button id="adminTabListBtn" type="button" onclick="switchAdminTab('list')" class="py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer">3. Bäume (1–100)</button>
+        <button id="adminTabListBtn" type="button" onclick="switchAdminTab('list')" class="py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer">1. Bäume & Botschaften (1–100)</button>
+        <button id="adminTabNotifyBtn" type="button" onclick="switchAdminTab('notify')" class="py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer">2. Benachrichtigungen</button>
+        <button id="adminTabQrBtn" type="button" onclick="switchAdminTab('qr')" class="py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer">3. QR-Code & Karte</button>
         <button id="adminTabTestBtn" type="button" onclick="switchAdminTab('test')" class="py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer">4. Test & Reset</button>
       </div>
 
-      <!-- ADMIN TAB 1: BENACHRICHTIGUNGEN -->
-      <div id="adminPanelNotify" class="space-y-5">
+      <!-- ADMIN TAB 1: ALLE 100 BÄUME & BOTSCHAFTEN BEARBEITEN -->
+      <div id="adminPanelList" class="space-y-4">
+        <!-- Kurze Schritt-für-Schritt-Hilfe -->
+        <div class="p-3.5 rounded-2xl bg-spruce-950/75 border border-champagne-400/25 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-cream/80 leading-relaxed">
+            <strong class="text-champagne-200">So hinterlegst du deine Texte:</strong> Klicke bei einem Baum auf <strong class="text-champagne-200">„✏️ Text“</strong>, schreibe deine Botschaft (und blättere dort direkt zum nächsten Baum). Wenn alles fertig ist, klicke oben auf <strong class="text-champagne-200">„💾 Fertige Website (index.html) speichern“</strong> — diese Datei lädst du dann hoch!
+          </p>
+          <label class="inline-flex items-center gap-2 text-xs text-champagne-200 cursor-pointer select-none shrink-0">
+            <input id="cfgUseOwnPdf" type="checkbox" onchange="toggleUseOwnPdf(this.checked)" class="w-4 h-4 accent-[#d9b574] cursor-pointer" />
+            <span>Eigene PDF-Gutscheine nutzen</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="adminListFilter" onchange="renderAdminTreeTable()" class="px-3 py-2 rounded-xl bg-spruce-950 border border-champagne-400/25 text-champagne-200 text-xs sm:text-sm">
+              <option value="all">Alle (100)</option>
+              <option value="normal">Was ich an dir liebe / Botschaften (76)</option>
+              <option value="gutschein">Gutscheine (12)</option>
+              <option value="truhe">Truhen-Codes #1–#4 (4)</option>
+              <option value="bedenken">Sorgenfelder (8)</option>
+            </select>
+            <input id="adminListSearch" oninput="renderAdminTreeTable()" type="text" placeholder="Nr., Code oder Text suchen …" class="px-3 py-2 rounded-xl bg-spruce-950 border border-champagne-400/25 text-cream text-xs sm:text-sm w-52" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="openTreeEditor(1)" class="px-3.5 py-2 rounded-xl bg-spruce-800 border border-champagne-400/35 text-champagne-200 hover:bg-spruce-700 font-semibold text-xs sm:text-sm cursor-pointer">
+              ✏️ Ab Baum #1 durchgehen
+            </button>
+            <button type="button" onclick="printAdminBuildList()" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-cream font-semibold text-xs sm:text-sm cursor-pointer">
+              🖨️ DIN-A4 Bau- & Versteck-Liste
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[54vh] rounded-2xl border border-champagne-400/20 bg-spruce-950/65">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 bg-spruce-900 text-champagne-200 border-b border-champagne-400/20 z-10">
+              <tr>
+                <th class="p-2">Bild</th>
+                <th class="p-2">Nr.</th>
+                <th class="p-2">Code</th>
+                <th class="p-2">Typ</th>
+                <th class="p-2 min-w-[210px]">Botschaft / Text</th>
+                <th class="p-2">Spitze-Form</th>
+                <th class="p-2">Spitze-Farbe</th>
+                <th class="p-2">Korpus</th>
+                <th class="p-2">Fuß</th>
+              </tr>
+            </thead>
+            <tbody id="adminTreeTableBody" class="divide-y divide-champagne-400/10"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ADMIN TAB 2: BENACHRICHTIGUNGEN -->
+      <div id="adminPanelNotify" class="hidden space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-spruce-950/75 border border-champagne-400/20">
           <div>
             <p class="font-medium text-sm text-champagne-100">Stille Benachrichtigungen beim Einlösen aktivieren</p>
@@ -805,13 +938,16 @@
           <button type="button" onclick="runTestNotification()" id="testNotifyBtn" class="px-4 py-3 rounded-xl bg-gradient-to-r from-champagne-200 to-champagne-400 text-spruce-950 font-semibold text-xs sm:text-sm hover:brightness-105 cursor-pointer">
             Test-Benachrichtigung senden
           </button>
+          <button type="button" onclick="exportFinalHtmlFile()" class="px-4 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-cream font-semibold text-xs sm:text-sm cursor-pointer">
+            💾 Alles direkt als index.html speichern
+          </button>
           <button type="button" onclick="copyNotifyConfigBlock()" id="copyNotifyCfgBtn" class="px-4 py-3 rounded-xl bg-spruce-800 border border-champagne-400/35 text-champagne-200 hover:bg-spruce-700 font-medium text-xs sm:text-sm cursor-pointer">
-            Fertige BENACHRICHTIGUNG_CONFIG kopieren
+            Config-Block kopieren
           </button>
         </div>
 
         <p class="text-[11px] text-cream/60">
-          Hinweis: Änderungen hier gelten sofort auf diesem Browser zum Testen. Damit Benachrichtigungen auch von <strong>Lauras Smartphone</strong> gesendet werden, kopiere den fertigen Block und ersetze <code>BENACHRICHTIGUNG_CONFIG</code> oben im <code>&lt;script&gt;</code> dieser HTML-Datei.
+          Tipp: Mit <strong>„💾 Alles direkt als index.html speichern“</strong> werden dein ntfy-Topic und alle deine 100 Botschaften automatisch fest in die heruntergeladene HTML-Datei eingebaut — bereit für Netlify & Lauras Handy!
         </p>
 
         <div id="notifyTestStatus" class="hidden p-4 rounded-2xl bg-spruce-950/90 border border-champagne-400/25 text-xs space-y-1.5"></div>
@@ -826,7 +962,7 @@
         </div>
       </div>
 
-      <!-- ADMIN TAB 2: QR-CODE & EINLADUNGSKARTE -->
+      <!-- ADMIN TAB 3: QR-CODE & EINLADUNGSKARTE -->
       <div id="adminPanelQr" class="hidden space-y-5">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
           <div class="space-y-4">
@@ -852,47 +988,6 @@
         </div>
       </div>
 
-      <!-- ADMIN TAB 3: ALLE 100 BÄUME KONFIGURIEREN & DIN-A4 LISTE -->
-      <div id="adminPanelList" class="hidden space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="adminListFilter" onchange="renderAdminTreeTable()" class="px-3 py-2 rounded-xl bg-spruce-950 border border-champagne-400/25 text-champagne-200 text-xs sm:text-sm">
-              <option value="all">Alle (100)</option>
-              <option value="normal">Botschaften (80)</option>
-              <option value="gutschein">Gutscheine (10)</option>
-              <option value="bedenken">Ehrliche Gedanken (10)</option>
-            </select>
-            <input id="adminListSearch" oninput="renderAdminTreeTable()" type="text" placeholder="Nr. oder Code suchen …" class="px-3 py-2 rounded-xl bg-spruce-950 border border-champagne-400/25 text-cream text-xs sm:text-sm w-44" />
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="copyBaumDatenExport()" id="copyBaumDatenBtn" class="px-3.5 py-2 rounded-xl bg-champagne-300 text-spruce-950 font-semibold text-xs sm:text-sm hover:brightness-105 cursor-pointer">
-              BAUM_DATEN-Array kopieren
-            </button>
-            <button type="button" onclick="printAdminBuildList()" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-cream font-semibold text-xs sm:text-sm cursor-pointer">
-              DIN-A4 Bau- & Versteck-Liste drucken
-            </button>
-          </div>
-        </div>
-
-        <div class="overflow-x-auto max-h-[54vh] rounded-2xl border border-champagne-400/20 bg-spruce-950/65">
-          <table class="w-full text-left text-xs">
-            <thead class="sticky top-0 bg-spruce-900 text-champagne-200 border-b border-champagne-400/20 z-10">
-              <tr>
-                <th class="p-2">Bild</th>
-                <th class="p-2">Nr.</th>
-                <th class="p-2">Code</th>
-                <th class="p-2">Typ</th>
-                <th class="p-2">Spitze-Form</th>
-                <th class="p-2">Spitze-Farbe</th>
-                <th class="p-2">Korpus</th>
-                <th class="p-2">Fuß</th>
-              </tr>
-            </thead>
-            <tbody id="adminTreeTableBody" class="divide-y divide-champagne-400/10"></tbody>
-          </table>
-        </div>
-      </div>
-
       <!-- ADMIN TAB 4: TEST & RESET -->
       <div id="adminPanelTest" class="hidden space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -900,9 +995,10 @@
             <h3 class="font-semibold text-sm text-champagne-200">Funde simulieren</h3>
             <p class="text-xs text-cream/65">Teste die spoilerfreien Zähler und Tabs direkt im Browser (ohne echte Benachrichtigung auszulösen):</p>
             <div class="flex flex-col gap-2 pt-1">
-              <button type="button" onclick="simulateSingle('normal')" class="w-full py-2 px-3 rounded-xl bg-spruce-800 hover:bg-spruce-700 text-cream text-xs font-medium cursor-pointer">1 normalen Baum simulieren (Nr. 1)</button>
+              <button type="button" onclick="simulateSingle('normal')" class="w-full py-2 px-3 rounded-xl bg-spruce-800 hover:bg-spruce-700 text-cream text-xs font-medium cursor-pointer">1 Botschaft simulieren (Nr. 1)</button>
               <button type="button" onclick="simulateSingle('gutschein')" class="w-full py-2 px-3 rounded-xl bg-spruce-800 hover:bg-spruce-700 text-champagne-200 text-xs font-medium cursor-pointer">1 Gutschein simulieren (Nr. 7)</button>
-              <button type="button" onclick="simulateSingle('bedenken')" class="w-full py-2 px-3 rounded-xl bg-spruce-800 hover:bg-spruce-700 text-rose-200 text-xs font-medium cursor-pointer">1 Bedenken simulieren (Nr. 12, versiegelt)</button>
+              <button type="button" onclick="simulateSingle('truhe')" class="w-full py-2 px-3 rounded-xl bg-spruce-800 hover:bg-spruce-700 text-amber-200 text-xs font-medium cursor-pointer">1 Truhen-Code simulieren (Nr. 14)</button>
+              <button type="button" onclick="simulateSingle('bedenken')" class="w-full py-2 px-3 rounded-xl bg-spruce-800 hover:bg-spruce-700 text-rose-200 text-xs font-medium cursor-pointer">1 Sorgenfeld simulieren (Nr. 11, versiegelt)</button>
             </div>
           </div>
 
@@ -918,11 +1014,11 @@
 
           <div class="p-5 rounded-2xl bg-spruce-950/75 border border-champagne-400/20 flex flex-col justify-between">
             <div>
-              <h3 class="font-semibold text-sm text-champagne-200 mb-1.5">Standard-Kombinationen</h3>
-              <p class="text-xs text-cream/65 mb-4">Setzt im Admin-Bereich geänderte Baum-Merkmale wieder auf die 100 Standard-Kombinationen zurück.</p>
+              <h3 class="font-semibold text-sm text-champagne-200 mb-1.5">Eigene Änderungen zurücksetzen</h3>
+              <p class="text-xs text-cream/65 mb-4">Verwirft lokal im Browser geänderte Texte und Farben und stellt den Stand der HTML-Datei wieder her.</p>
             </div>
             <button type="button" onclick="resetCustomTreeConfig()" class="w-full py-2.5 rounded-xl border border-champagne-400/35 text-champagne-200 hover:bg-champagne-400/15 font-semibold text-xs sm:text-sm cursor-pointer">
-              Standard-Merkmale wiederherstellen
+              Lokale Bearbeitungen zurücksetzen
             </button>
           </div>
         </div>
@@ -930,6 +1026,190 @@
       </div>
     </div>
   </div>
+
+  <!-- =========================================================================
+       MODAL 5: BOTSCHAFTS- & BAUM-EDITOR (IM ADMIN-BEREICH)
+       ========================================================================= -->
+  <div id="treeEditorModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md overflow-y-auto">
+    <div class="surface-card rounded-3xl max-w-2xl w-full p-5 sm:p-7 animate-fade-up max-h-[92vh] overflow-y-auto border-champagne-300/45 shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-champagne-400/20 pb-3.5 mb-4">
+        <div class="flex items-center gap-2.5">
+          <span id="edTitleBadge" class="font-serif text-2xl sm:text-3xl font-semibold champagne-title">Baum #1 bearbeiten</span>
+          <span id="edSavedPill" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-900/80 border border-emerald-400/40 text-emerald-200">✓ Gespeichert</span>
+        </div>
+        <button type="button" onclick="closeTreeEditor()" class="w-9 h-9 rounded-full bg-spruce-950 border border-champagne-400/30 text-champagne-200 hover:bg-champagne-400/15 cursor-pointer">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-5 mb-5">
+        <!-- Mini-Vorschau + Typ + Code -->
+        <div class="sm:col-span-4 flex flex-col items-center p-3.5 rounded-2xl bg-spruce-950/75 border border-champagne-400/15 space-y-3">
+          <div id="edTreePreview" class="w-28 h-32 flex items-center justify-center"></div>
+
+          <div class="w-full space-y-2">
+            <div>
+              <label for="edTyp" class="block text-[11px] text-champagne-300 uppercase tracking-wider mb-1">Typ</label>
+              <select id="edTyp" onchange="onEditorTypChange()" class="w-full px-2.5 py-2 rounded-xl bg-spruce-900 border border-champagne-400/30 text-cream text-xs">
+                <option value="normal">❤️ Was ich an dir liebe / Botschaft</option>
+                <option value="gutschein">🎁 Gutschein</option>
+                <option value="truhe">🔐 Truhen-Code (#1–#4)</option>
+                <option value="bedenken">💬 Sorgenfeld / Gedanke</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="edCode" class="block text-[11px] text-champagne-300 uppercase tracking-wider mb-1">Code (4 Zeichen)</label>
+              <input id="edCode" type="text" maxlength="4" class="w-full px-2.5 py-2 rounded-xl bg-spruce-900 border border-champagne-400/30 text-champagne-200 font-mono font-bold tracking-widest text-center uppercase text-sm" />
+              <p id="edCodeWarn" class="hidden text-[10px] text-rose-300 mt-1">Achtung: Code existiert bereits!</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Textfelder -->
+        <div class="sm:col-span-8 space-y-3.5">
+          <div>
+            <label for="edTitel" class="block text-xs font-medium text-champagne-200 mb-1">Überschrift / Titel</label>
+            <input id="edTitel" type="text" placeholder="z. B. Dein Lächeln" class="w-full px-3.5 py-2.5 rounded-xl bg-spruce-950/90 border border-champagne-400/30 text-cream text-sm focus:outline-none focus:border-champagne-300" />
+          </div>
+
+          <div>
+            <label for="edText" class="block text-xs font-medium text-champagne-200 mb-1">Deine Botschaft an Laura</label>
+            <textarea id="edText" rows="5" placeholder="Schreibe hier deine persönliche Nachricht …" class="w-full px-3.5 py-2.5 rounded-xl bg-spruce-950/90 border border-champagne-400/30 text-cream text-sm leading-relaxed focus:outline-none focus:border-champagne-300"></textarea>
+          </div>
+
+          <!-- Nur bei Bedenken sichtbar -->
+          <div id="edBedenkenFields" class="hidden p-3.5 rounded-xl bg-wine-700/25 border border-rose-300/30 space-y-1.5">
+            <label for="edHinweis" class="block text-xs font-medium text-rose-200">Vorab-Hinweis (erscheint vor „Ja, jetzt lesen“)</label>
+            <textarea id="edHinweis" rows="2" placeholder="z. B. Hier habe ich dir einen ehrlichen Gedanken aufgeschrieben …" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-rose-300/30 text-cream text-xs focus:outline-none focus:border-rose-200"></textarea>
+          </div>
+
+          <!-- Nur bei Gutschein sichtbar -->
+          <div id="edGutscheinFields" class="hidden p-3.5 rounded-xl bg-champagne-400/10 border border-champagne-300/35 space-y-2.5">
+            <p class="text-[11px] uppercase tracking-wider text-champagne-200 font-semibold">🎁 Gutschein-PDF & Anzeige</p>
+
+            <!-- Direkter PDF-Upload (wird in IndexedDB & beim Export direkt in index.html gespeichert) -->
+            <div class="p-3 rounded-xl bg-spruce-950/85 border border-champagne-400/25 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-champagne-300 text-spruce-950 font-semibold text-xs hover:brightness-105 transition cursor-pointer">
+                  <span>📄 PDF-Datei auswählen</span>
+                  <input id="edPdfFile" type="file" accept="application/pdf,.pdf" onchange="handleEditorPdfUpload(this)" class="hidden" />
+                </label>
+                <button id="edPdfRemoveBtn" type="button" onclick="removeEditorPdf()" class="hidden px-2.5 py-1.5 rounded-lg bg-wine-700/80 border border-rose-300/30 text-rose-100 hover:bg-wine-600 text-[11px] cursor-pointer">
+                  🗑️ PDF entfernen
+                </button>
+              </div>
+              <p id="edPdfFileStatus" class="text-[11px] text-cream/70">Noch keine PDF hochgeladen (wird beim Speichern direkt in die index.html eingebettet).</p>
+              <div id="edPdfMiniCanvasWrap" class="hidden rounded-lg overflow-hidden border border-champagne-400/25 bg-spruce-900/80 max-h-36 flex items-center justify-center">
+                <canvas id="edPdfMiniCanvas" class="max-h-36 w-auto block"></canvas>
+              </div>
+            </div>
+
+            <div>
+              <label for="edGutscheinCode" class="block text-[11px] text-cream/80 mb-1">Gutschein-Code unter dem Bild (optional — leer = 4-stelliger Baum-Code)</label>
+              <input id="edGutscheinCode" type="text" placeholder="z. B. ABCD-1234-EFGH oder leer lassen" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-champagne-400/30 text-champagne-200 font-mono text-xs" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="edGutscheinArt" class="block text-[11px] text-cream/80 mb-1">Art</label>
+                <select id="edGutscheinArt" onchange="onEditorGutscheinArtChange()" class="w-full px-2.5 py-2 rounded-lg bg-spruce-950/90 border border-champagne-400/30 text-cream text-xs">
+                  <option value="ware">Warengutschein (10–50 €)</option>
+                  <option value="privat">Privater Gutschein</option>
+                </select>
+              </div>
+              <div id="edGutscheinWertWrap">
+                <label for="edGutscheinWert" class="block text-[11px] text-cream/80 mb-1">Wert (z. B. 25 €)</label>
+                <input id="edGutscheinWert" type="text" placeholder="z. B. 25 €" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-champagne-400/30 text-cream text-xs" />
+              </div>
+            </div>
+            <div>
+              <label for="edGutscheinTitel" class="block text-[11px] text-cream/80 mb-1">Gutschein-Titel (für Liste & Fallback-Vorschau)</label>
+              <input id="edGutscheinTitel" type="text" placeholder="z. B. Wellness-Abend zu zweit" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-champagne-400/30 text-cream text-xs" />
+            </div>
+            <div>
+              <label for="edGutscheinBeschreibung" class="block text-[11px] text-cream/80 mb-1">Gutschein-Beschreibung (Fallback-Vorschau)</label>
+              <textarea id="edGutscheinBeschreibung" rows="2" placeholder="Kurze Beschreibung des Gutscheins …" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-champagne-400/30 text-cream text-xs"></textarea>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label for="edPdfPfad" class="block text-[11px] text-cream/80 mb-1">Alternativ: PDF-Pfad auf Server</label>
+                <input id="edPdfPfad" type="text" placeholder="gutscheine/gutschein_01.pdf" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-champagne-400/30 text-cream/85 font-mono text-xs" />
+              </div>
+              <div>
+                <label for="edBildPfad" class="block text-[11px] text-cream/80 mb-1">Optional: Eigenes Bild (leer = PDF Seite 1)</label>
+                <input id="edBildPfad" type="text" placeholder="gutscheine/gutschein_01.jpg" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-champagne-400/30 text-cream/85 font-mono text-xs" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Nur bei Truhen-Code sichtbar -->
+          <div id="edTruheFields" class="hidden p-3.5 rounded-xl bg-amber-500/12 border border-amber-300/35 space-y-2.5">
+            <p class="text-[11px] uppercase tracking-wider text-amber-200 font-semibold">🔐 Truhen-Schloss-Details</p>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="edTruheNr" class="block text-[11px] text-cream/80 mb-1">Truhen-Nummer</label>
+                <select id="edTruheNr" class="w-full px-2.5 py-2 rounded-lg bg-spruce-950/90 border border-amber-300/35 text-cream text-xs">
+                  <option value="1">Truhe #1</option>
+                  <option value="2">Truhe #2</option>
+                  <option value="3">Truhe #3</option>
+                  <option value="4">Truhe #4</option>
+                </select>
+              </div>
+              <div>
+                <label for="edSchlossCode" class="block text-[11px] text-cream/80 mb-1">4-stellige Zahlenkombination</label>
+                <input id="edSchlossCode" type="text" inputmode="numeric" maxlength="4" placeholder="z. B. 4829" class="w-full px-3 py-2 rounded-lg bg-spruce-950/90 border border-amber-300/35 text-amber-200 font-mono font-bold tracking-[0.28em] text-center text-sm" />
+              </div>
+            </div>
+            <p class="text-[11px] text-cream/60">Die Kombination wird groß als Zahlenschloss-Karte angezeigt und im Tab „Truhen-Codes“ gespeichert.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Farben & Form des Baums ebenfalls direkt hier änderbar -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-spruce-950/60 border border-champagne-400/15 mb-5">
+        <div>
+          <label for="edSpitzeTyp" class="block text-[10px] uppercase tracking-wider text-champagne-300 mb-1">Spitze-Form</label>
+          <select id="edSpitzeTyp" onchange="updateEditorPreview()" class="w-full px-2 py-1.5 rounded-lg bg-spruce-900 border border-champagne-400/25 text-cream text-xs"></select>
+        </div>
+        <div>
+          <label for="edSpitzeFarbe" class="block text-[10px] uppercase tracking-wider text-champagne-300 mb-1">Spitze-Farbe</label>
+          <select id="edSpitzeFarbe" onchange="updateEditorPreview()" class="w-full px-2 py-1.5 rounded-lg bg-spruce-900 border border-champagne-400/25 text-cream text-xs"></select>
+        </div>
+        <div>
+          <label for="edKorpusFarbe" class="block text-[10px] uppercase tracking-wider text-champagne-300 mb-1">Korpus</label>
+          <select id="edKorpusFarbe" onchange="updateEditorPreview()" class="w-full px-2 py-1.5 rounded-lg bg-spruce-900 border border-champagne-400/25 text-cream text-xs"></select>
+        </div>
+        <div>
+          <label for="edFussFarbe" class="block text-[10px] uppercase tracking-wider text-champagne-300 mb-1">Fuß</label>
+          <select id="edFussFarbe" onchange="updateEditorPreview()" class="w-full px-2 py-1.5 rounded-lg bg-spruce-900 border border-champagne-400/25 text-cream text-xs"></select>
+        </div>
+      </div>
+
+      <!-- Navigation & Speichern -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex gap-2">
+          <button type="button" id="edPrevBtn" onclick="saveTreeEditor('prev')" class="px-3.5 py-2.5 rounded-xl bg-spruce-950 border border-champagne-400/30 text-champagne-200 hover:bg-spruce-900 text-xs sm:text-sm cursor-pointer">
+            ← Vorheriger
+          </button>
+          <button type="button" id="edNextBtn" onclick="saveTreeEditor('next')" class="px-3.5 py-2.5 rounded-xl bg-spruce-950 border border-champagne-400/30 text-champagne-200 hover:bg-spruce-900 text-xs sm:text-sm cursor-pointer">
+            Speichern & Nächster →
+          </button>
+        </div>
+        <button type="button" onclick="saveTreeEditor('close')" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-champagne-200 via-champagne-300 to-champagne-400 text-spruce-950 font-semibold text-xs sm:text-sm hover:brightness-105 cursor-pointer">
+          ✓ Speichern & Schließen
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Eingebetteter Konfigurations-Container (wird beim Klick auf "Fertige Website speichern" automatisch befüllt) -->
+  <script id="eingebetteteKonfig" type="application/json">
+{}
+  </script>
+
+  <!-- Eingebettete Gutschein-PDFs (werden beim Klick auf "Fertige Website speichern" automatisch befüllt) -->
+  <script id="eingebettetePdfs" type="application/json">
+{}
+  </script>
 
   <script>
     /* ============================================================================
@@ -940,8 +1220,8 @@
 
     /**
      * Stille Benachrichtigungen (laufen im Hintergrund, ohne sichtbare Fehler für Laura).
-     * Du kannst die Werte im Admin-Bereich (Footer -> "Verwaltung", PIN 2412) testen
-     * und den fertigen Block hier einfach einfügen.
+     * Tipp: Im Admin-Bereich (Footer -> "Verwaltung", PIN 2412) eintragen, testen
+     * und anschließend oben rechts auf "💾 Fertige Website (index.html) speichern" klicken.
      */
     const BENACHRICHTIGUNG_CONFIG = {
       aktiv: false,
@@ -984,117 +1264,126 @@
     };
 
     /* ============================================================================
-       2. ALLE 100 BAUM-DATEN FÜR LAURA (LEICHT ANPASSBAR)
-       - 80 persönliche Botschaften
-       - 10 Gutscheine (Nr. 7, 18, 29, 41, 53, 64, 72, 83, 91, 98)
-       - 10 ehrliche Gedanken / Bedenken (Nr. 12, 23, 34, 46, 58, 67, 76, 85, 93, 99)
+       2. STANDARD-DATEN DER 100 BÄUME FÜR LAURA
+       - 4 Truhen-Codes (#1–#4 mit 4-stelligen Schloss-Kombinationen)
+       - 12 Gutscheine (7 Warengutscheine 10–50 € + 5 private Gutscheine)
+       - 8 Sorgenfelder (versiegelt bis "Ja, jetzt lesen")
+       - 76 "Was ich an dir liebe"- & persönliche Botschaften
+       (Komfortabel direkt im Browser unter "Verwaltung -> Bäume & Botschaften" änderbar!)
        ============================================================================ */
+    const TRUHEN_BAEUME = {
+      14: { truheNr: 1, schlossCode: '4829', titel: 'Truhe #1 — Schloss-Kombination', text: 'Du hast den Schlüssel für Truhe #1 gefunden, Laura! Stell das Zahlenschloss an Truhe #1 auf die Kombination 4829 und schau nach, was darin auf dich wartet.' },
+      39: { truheNr: 2, schlossCode: '7315', titel: 'Truhe #2 — Schloss-Kombination', text: 'Stark gefunden! Dieser Baum gehört zu Truhe #2. Mit der Kombination 7315 lässt sich das Schloss öffnen — viel Freude beim Auspacken.' },
+      66: { truheNr: 3, schlossCode: '2964', titel: 'Truhe #3 — Schloss-Kombination', text: 'Wieder ein Schloss geknackt: Hinter diesem Baum steckt die Kombination für Truhe #3. Dreh das Zahlenschloss auf 2964.' },
+      89: { truheNr: 4, schlossCode: '8503', titel: 'Truhe #4 — Schloss-Kombination', text: 'Der Code für Truhe #4 ist dein! Mit der Zahlenkombination 8503 öffnest du Truhe #4 — ich bin gespannt, was du dazu sagst.' }
+    };
+
     const GUTSCHEIN_BAEUME = {
-      7:  { gutscheinNr: 1,  pdfPfad: 'gutscheine/gutschein_01.pdf', gutscheinTitel: 'Wellness-Abend zu zweit',       gutscheinBeschreibung: 'Ein entspannter Abend ohne Termine — warm, ruhig und komplett für dich.' },
-      18: { gutscheinNr: 2,  pdfPfad: 'gutscheine/gutschein_02.pdf', gutscheinTitel: 'Abendessen bei Kerzenschein',   gutscheinBeschreibung: 'Dein Lieblingsessen — entweder frisch gekocht oder im Restaurant deiner Wahl.' },
-      29: { gutscheinNr: 3,  pdfPfad: 'gutscheine/gutschein_03.pdf', gutscheinTitel: 'Kino- & Popcorn-Abend',         gutscheinBeschreibung: 'Du suchst den Film aus, ich übernehme Tickets, Snacks und die besten Plätze.' },
-      41: { gutscheinNr: 4,  pdfPfad: 'gutscheine/gutschein_04.pdf', gutscheinTitel: 'Frühstück ans Bett',            gutscheinBeschreibung: 'Du bleibst morgens einfach liegen und ich kümmere mich um Kaffee und Frühstück.' },
-      53: { gutscheinNr: 5,  pdfPfad: 'gutscheine/gutschein_05.pdf', gutscheinTitel: 'Tagesausflug deiner Wahl',      gutscheinBeschreibung: 'Therme, Stadt, Natur oder einfach raus — du bestimmst das Ziel.' },
-      64: { gutscheinNr: 6,  pdfPfad: 'gutscheine/gutschein_06.pdf', gutscheinTitel: '30 Minuten Rückenmassage',      gutscheinBeschreibung: 'Einfach abschalten, warmes Öl, gute Musik und null Stress.' },
-      72: { gutscheinNr: 7,  pdfPfad: 'gutscheine/gutschein_07.pdf', gutscheinTitel: 'Einladung ins Lieblingslokal',  gutscheinBeschreibung: 'Einen schönen Abend rausgehen, anstoßen und gut essen — geht komplett auf mich.' },
-      83: { gutscheinNr: 8,  pdfPfad: 'gutscheine/gutschein_08.pdf', gutscheinTitel: 'Kaffee, Kuchen & Bummeln',      gutscheinBeschreibung: 'Ein entspannter Nachmittag zusammen unterwegs, inklusive einer kleinen Überraschung.' },
-      91: { gutscheinNr: 9,  pdfPfad: 'gutscheine/gutschein_09.pdf', gutscheinTitel: 'Gemeinsamer Kurztrip',          gutscheinBeschreibung: 'Ein Wochenende raus aus dem Alltag — nur wir zwei.' },
-      98: { gutscheinNr: 10, pdfPfad: 'gutscheine/gutschein_10.pdf', gutscheinTitel: 'Das große Weihnachts-Highlight', gutscheinBeschreibung: 'Ein besonderes Erlebnis für uns beide, auf das ich mich schon riesig freue.' }
+      // 7 Warengutscheine (Wert 10 € bis 50 €)
+      7:  { gutscheinNr: 1,  gutscheinArt: 'ware',   gutscheinWert: '10 €', pdfPfad: 'gutscheine/gutschein_01.pdf', gutscheinTitel: 'Warengutschein (10 €)',         gutscheinBeschreibung: 'Ein 10 €-Warengutschein für eine kleine Freude zwischendurch — such dir einfach etwas Schönes aus.' },
+      22: { gutscheinNr: 2,  gutscheinArt: 'ware',   gutscheinWert: '15 €', pdfPfad: 'gutscheine/gutschein_02.pdf', gutscheinTitel: 'Warengutschein (15 €)',         gutscheinBeschreibung: '15 € zum Stöbern und Gönnen — ganz nach deinem Geschmack.' },
+      36: { gutscheinNr: 3,  gutscheinArt: 'ware',   gutscheinWert: '20 €', pdfPfad: 'gutscheine/gutschein_03.pdf', gutscheinTitel: 'Warengutschein (20 €)',         gutscheinBeschreibung: 'Ein 20 €-Warengutschein für dich — ideal für ein kleines Wunsch-Teil.' },
+      51: { gutscheinNr: 4,  gutscheinArt: 'ware',   gutscheinWert: '25 €', pdfPfad: 'gutscheine/gutschein_04.pdf', gutscheinTitel: 'Warengutschein (25 €)',         gutscheinBeschreibung: '25 €-Warengutschein — gönn dir genau das, was du schon länger im Blick hast.' },
+      69: { gutscheinNr: 5,  gutscheinArt: 'ware',   gutscheinWert: '30 €', pdfPfad: 'gutscheine/gutschein_05.pdf', gutscheinTitel: 'Warengutschein (30 €)',         gutscheinBeschreibung: 'Ein 30 €-Warengutschein für dich, Laura — viel Spaß beim Aussuchen!' },
+      82: { gutscheinNr: 6,  gutscheinArt: 'ware',   gutscheinWert: '40 €', pdfPfad: 'gutscheine/gutschein_06.pdf', gutscheinTitel: 'Warengutschein (40 €)',         gutscheinBeschreibung: '40 €-Warengutschein — für etwas richtig Schönes, das dir lange Freude macht.' },
+      96: { gutscheinNr: 7,  gutscheinArt: 'ware',   gutscheinWert: '50 €', pdfPfad: 'gutscheine/gutschein_07.pdf', gutscheinTitel: 'Warengutschein (50 €)',         gutscheinBeschreibung: 'Ein großer 50 €-Warengutschein — erfülle dir damit einen richtig schönen Wunsch!' },
+      // 5 private Gutscheine
+      16: { gutscheinNr: 8,  gutscheinArt: 'privat', gutscheinWert: '',     pdfPfad: 'gutscheine/gutschein_08.pdf', gutscheinTitel: 'Frühstück ans Bett',            gutscheinBeschreibung: 'Du bleibst morgens einfach gemütlich liegen und ich kümmere mich um Kaffee und dein Lieblingsfrühstück.' },
+      31: { gutscheinNr: 9,  gutscheinArt: 'privat', gutscheinWert: '',     pdfPfad: 'gutscheine/gutschein_09.pdf', gutscheinTitel: 'Wellness- & Massageabend',      gutscheinBeschreibung: 'Ein ruhiger Abend ohne Termine — warmes Öl, gute Musik und eine ausgiebige Rückenmassage nur für dich.' },
+      48: { gutscheinNr: 10, gutscheinArt: 'privat', gutscheinWert: '',     pdfPfad: 'gutscheine/gutschein_10.pdf', gutscheinTitel: 'Dein Wunsch-Dinner',            gutscheinBeschreibung: 'Dein Lieblingsessen — entweder frisch für dich gekocht oder ein schöner Abend im Restaurant deiner Wahl.' },
+      74: { gutscheinNr: 11, gutscheinArt: 'privat', gutscheinWert: '',     pdfPfad: 'gutscheine/gutschein_11.pdf', gutscheinTitel: 'Film- & Kuschelabend nach Wahl', gutscheinBeschreibung: 'Du bestimmst Film oder Serie, ich sorge für Snacks, Getränke und absolute Handy-Ruhe.' },
+      91: { gutscheinNr: 12, gutscheinArt: 'privat', gutscheinWert: '',     pdfPfad: 'gutscheine/gutschein_12.pdf', gutscheinTitel: 'Gemeinsamer Tagesausflug',      gutscheinBeschreibung: 'Raus aus dem Alltag — Therme, Stadt, Natur oder einfach ans Wasser. Du suchst das Ziel aus!' }
     };
 
+    // 8 Sorgenfelder / ehrliche Gedanken (bleiben versiegelt bis Laura "Ja, jetzt lesen" wählt)
     const BEDENKEN_BAEUME = {
-      12: { titel: 'Zeit im Alltag',           hinweis: 'Hier habe ich dir einen ehrlichen Gedanken über unseren Alltag aufgeschrieben.', text: 'Laura, manchmal mache ich mir Gedanken, dass uns der volle Alltag zu wenig ruhige Abende zu zweit lässt. Ich möchte, dass wir uns diese Zeit immer wieder ganz bewusst freihalten.' },
-      23: { titel: 'Leise Dinge aussprechen',  hinweis: 'Ein kleiner, persönlicher Gedanke — lies ihn gern in einem ruhigen Moment.', text: 'Mir fällt es nicht immer leicht, sofort zu sagen, wenn mich etwas beschäftigt. Danke, dass ich bei dir das Gefühl habe, auch solche Gedanken offen teilen zu können.' },
-      34: { titel: 'Dir genug zeigen',         hinweis: 'Hier teile ich eine ehrliche Sorge mit dir, die mir wichtig ist.', text: 'Manchmal frage ich mich, ob ich dir im normalen Trubel genug zeige, wie viel du mir bedeutest. Auch an müden oder stillen Tagen bist du mir wichtiger als alles andere.' },
-      46: { titel: 'Unsere Pläne',             hinweis: 'Ein offener Gedanke über unsere gemeinsame Zukunft.', text: 'Ich freue mich unglaublich auf alles, was noch vor uns liegt — und ich hoffe, wir bleiben immer so ehrlich zueinander, dass wir Wünsche und Pläne jederzeit offen anpassen können.' },
-      58: { titel: 'Einfach nur zuhören',      hinweis: 'Ein Punkt, an dem ich für dich noch besser werden möchte.', text: 'Manchmal will ich Probleme sofort lösen, obwohl du eigentlich nur möchtest, dass ich zuhöre und da bin. Sag mir jederzeit Bescheid, wenn ich einfach nur kurz den Arm um dich legen soll.' },
-      67: { titel: 'Kleine Missverständnisse', hinweis: 'Ein Wunsch an uns beide für schwierige Tage.', text: 'Ich habe manchmal Sorge, dass kleine Missverständnisse unnötig stehen bleiben. Mir ist wichtig, dass wir lieber einmal zu früh als zu spät in Ruhe darüber sprechen.' },
-      76: { titel: 'Wenn Stress mich einholt', hinweis: 'Ein ehrlicher Einblick, wie ich manchmal auf Druck reagiere.', text: 'Wenn bei mir viel gleichzeitig ansteht, werde ich manchmal ruhiger oder ziehe mich kurz zurück. Das hat nie etwas mit dir zu tun — ich will lernen, dir das direkt zu sagen.' },
-      85: { titel: 'Gemeinsam weiterwachsen',  hinweis: 'Ein ruhiger Gedanke darüber, wie wir uns entwickeln.', text: 'Menschen verändern sich über die Jahre — und genau das wünsche ich mir für uns: dass wir immer neugierig aufeinander bleiben und gemeinsam wachsen.' },
-      93: { titel: 'Was dir wichtig ist',      hinweis: 'Ein persönliches Anliegen für dein Wohlbefinden.', text: 'Mir ist es extrem wichtig, dass du dich bei mir gesehen und ernst genommen fühlst, Laura. Wenn dir irgendwo etwas fehlt, möchte ich das immer wissen dürfen.' },
-      99: { titel: 'Danke für dein Vertrauen', hinweis: 'Ein letzter sehr persönlicher Gedanke von mir.', text: 'Solche Gedanken aufzuschreiben war gar nicht so einfach — aber genau weil ich dir so sehr vertraue, gehören auch diese Seiten zu diesem Geschenk. Danke, dass du du bist.' }
+      11: { titel: 'Zeit im Alltag',           hinweis: 'Hier habe ich eine ehrliche Sorge über unseren Alltag aufgeschrieben.', text: 'Laura, manchmal mache ich mir Sorgen, dass uns der volle Alltag zu wenig ruhige Abende zu zweit lässt. Ich möchte, dass wir uns diese Zeit immer wieder ganz bewusst freihalten.' },
+      26: { titel: 'Leise Dinge aussprechen',  hinweis: 'Ein persönlicher Gedanke von mir — lies ihn gern in einem ruhigen Moment.', text: 'Mir fällt es nicht immer leicht, sofort zu sagen, wenn mich etwas beschäftigt. Danke, dass ich bei dir das Gefühl habe, auch solche Sorgen offen teilen zu können.' },
+      43: { titel: 'Dir genug zeigen',         hinweis: 'Hier teile ich eine ehrliche Sorge mit dir, die mir wichtig ist.', text: 'Manchmal frage ich mich, ob ich dir im normalen Trubel genug zeige, wie viel du mir bedeutest. Auch an müden oder stillen Tagen bist du mir wichtiger als alles andere.' },
+      56: { titel: 'Unsere Pläne',             hinweis: 'Ein offener Gedanke über unsere gemeinsame Zukunft.', text: 'Ich freue mich unglaublich auf alles, was noch vor uns liegt — und ich hoffe, wir bleiben immer so ehrlich zueinander, dass wir Wünsche und Pläne jederzeit offen anpassen können.' },
+      64: { titel: 'Einfach nur zuhören',      hinweis: 'Ein Punkt, an dem ich für dich noch besser werden möchte.', text: 'Manchmal will ich Probleme sofort lösen, obwohl du eigentlich nur möchtest, dass ich zuhöre und da bin. Sag mir jederzeit Bescheid, wenn ich einfach nur kurz den Arm um dich legen soll.' },
+      77: { titel: 'Kleine Missverständnisse', hinweis: 'Eine Sorge und gleichzeitig ein Wunsch an uns beide.', text: 'Ich habe manchmal Sorge, dass kleine Missverständnisse unnötig stehen bleiben. Mir ist wichtig, dass wir lieber einmal zu früh als zu spät in Ruhe darüber sprechen.' },
+      86: { titel: 'Wenn Stress mich einholt', hinweis: 'Ein ehrlicher Einblick, wie ich manchmal auf Druck reagiere.', text: 'Wenn bei mir viel gleichzeitig ansteht, werde ich manchmal ruhiger oder ziehe mich kurz zurück. Das hat nie etwas mit dir zu tun — ich will lernen, dir das direkt zu sagen.' },
+      94: { titel: 'Was dir wichtig ist',      hinweis: 'Ein letztes sehr persönliches Anliegen für dich.', text: 'Mir ist es extrem wichtig, dass du dich bei mir gesehen und ernst genommen fühlst, Laura. Wenn dir irgendwo etwas fehlt, möchte ich das immer wissen dürfen — danke für dein Vertrauen.' }
     };
 
+    // 76 "Was ich an dir liebe"- & persönliche Botschaften
     const NORMAL_BOTSCHAFTEN = [
       ['Los geht’s, Laura', 'Einen der 100 kleinen Bäume hast du schon gefunden. Ich hoffe, diese Suche macht dir in den nächsten Tagen richtig viel Freude.'],
-      ['Dein Lächeln', 'Es gibt kaum etwas, das einen langen Tag so schnell besser macht wie dein Lächeln, wenn ich zur Tür reinkomme.'],
+      ['Was ich an dir liebe: Dein Lächeln', 'Es gibt kaum etwas, das einen langen Tag so schnell besser macht wie dein Lächeln, wenn ich zur Tür reinkomme.'],
       ['Gutes Auge', 'Stark gefunden! Manche Verstecke waren wirklich fies — diesen hier hast du souverän entdeckt.'],
-      ['Kurze Pause', 'Einmal tief durchatmen, Schultern locker lassen. Du machst gerade viel — denk heute auch kurz an dich.'],
+      ['Was ich an dir liebe: Deine Wärme', 'Du hast eine Art, Räume und Menschen sofort ein bisschen wärmer und ruhiger zu machen.'],
       ['Mein Lieblingsmensch', 'Unter allen Menschen, die ich kenne, verbringe ich mit niemandem lieber einfach nur ganz normale Abende als mit dir.'],
-      ['Warme Hände', 'Draußen ist es eisig, drinnen bist du — mehr brauche ich im Winter eigentlich gar nicht.'],
+      ['Was ich an dir liebe: Dein Lachen', 'Wenn du richtig herzhaft lachen musst, steckst du mich innerhalb von zwei Sekunden mit an.'],
       ['Spürnase', 'Langsam wirst du richtig gut darin, die kleinen Bäume aufzuspüren. Mal sehen, wie schnell du die nächsten findest.'],
       ['Kaffee & Ruhe', 'Einer meiner liebsten Momente überhaupt: morgens aufwachen, noch kurz liegen bleiben und neben dir in den Tag starten.'],
-      ['Danke, Laura', 'Danke für deine Geduld, deinen Humor und dafür, dass du so oft an die kleinen Dinge denkst, die sonst keiner sieht.'],
+      ['Was ich an dir liebe: Deine Aufmerksamkeit', 'Danke für deine Geduld, deinen Humor und dafür, dass du so oft an die kleinen Dinge denkst, die sonst keiner sieht.'],
       ['Sofa-Verordnung', 'Offizielle Empfehlung von diesem Baum: Heute Abend Decke schnappen, Licht dimmen und einfach mal nichts tun.'],
-      ['Dein Lachen', 'Wenn du richtig herzhaft lachen musst, steckst du mich innerhalb von zwei Sekunden mit an.'],
+      ['Was ich an dir liebe: Deine Ehrlichkeit', 'Ich liebe deine ehrliche, direkte Art — man weiß bei dir immer genau, woran man ist.'],
       ['3D-gedruckt mit Herz', 'In jedem einzelnen dieser 100 Bäume stecken ein paar Stunden Druckzeit, viele Farbwechsel — und ziemlich viel Freude beim Vorbereiten für dich.'],
       ['Mein Zuhause', 'Zuhause ist für mich längst kein bestimmter Ort mehr, sondern einfach da, wo du bist.'],
       ['Kleine Erinnerung', 'Falls ich es heute noch nicht gesagt habe: Ich liebe dich, Laura.'],
-      ['Gutes Team', 'Egal ob Chaos im Alltag oder entspanntes Wochenende — mit dir funktioniert einfach alles besser.'],
+      ['Was ich an dir liebe: Unser Teamgefühl', 'Egal ob Chaos im Alltag oder entspanntes Wochenende — mit dir funktioniert einfach alles besser.'],
       ['Glühwein-Wetter', 'Wie wäre es bald mal wieder mit einem heißen Kakao oder Glühwein und einem ausgedehnten Spaziergang?'],
-      ['Dein Blick für Details', 'Ich mag es sehr, wie aufmerksam du durch die Welt gehst und Dinge bemerkst, an denen andere einfach vorbeilaufen.'],
+      ['Was ich an dir liebe: Dein Blick für Details', 'Ich mag es sehr, wie aufmerksam du durch die Welt gehst und Dinge bemerkst, an denen andere einfach vorbeilaufen.'],
       ['Unkompliziert', 'Bei dir muss ich mich nie verstellen. Das schätze ich jeden Tag mehr.'],
       ['Kleine Naschpause', 'Wenn irgendwo Plätzchen oder Schokolade liegen: Dieser Baum erteilt dir die offizielle Erlaubnis zum Zugreifen.'],
       ['Winterabende', 'Früh dunkel, Kerzen an, gute Musik im Hintergrund — der Dezember gefällt mir mit dir gleich doppelt so gut.'],
       ['Respekt!', 'An dieses Versteck musste man sich entweder strecken, bücken oder richtig genau hinschauen. Gut gemacht!'],
-      ['Deine Art', 'Ich liebe deine ehrliche, direkte Art — man weiß bei dir immer genau, woran man ist.'],
+      ['Was ich an dir liebe: Deine Stärke', 'Ich habe großen Respekt davor, wie du deinen Weg gehst und dich auch von anstrengenden Phasen nicht unterkriegen lässt.'],
       ['Vorfreude', 'Ich freue mich schon auf all die gemeinsamen Wochenenden, Urlaube und kleinen Alltagsabenteuer, die noch kommen.'],
       ['Herzklopfen', 'Selbst nach all unserer Zeit schaue ich dich manchmal einfach von der Seite an und bin froh, dass es ausgerechnet wir beide sind.'],
-      ['Deine Stärke', 'Ich habe großen Respekt davor, wie du deinen Weg gehst und dich auch von anstrengenden Phasen nicht unterkriegen lässt.'],
+      ['Was ich an dir liebe: Dein großes Herz', 'Wie liebevoll und hilfsbereit du mit Menschen umgehst, die dir wichtig sind, beeindruckt mich immer wieder.'],
       ['Kuschel-Anspruch', 'Mit diesem Fund sicherst du dir eine extralange Umarmung — jederzeit und ohne Vorwarnung einlösbar.'],
       ['Kleine Auszeit', 'Kurz Handy weglegen, tief durchatmen und den Moment genießen. Ich bin froh, dich an meiner Seite zu haben.'],
-      ['Unser Humor', 'Mit niemandem kann ich so gut über völlig absurde Kleinigkeiten lachen wie mit dir.'],
+      ['Was ich an dir liebe: Unser Humor', 'Mit niemandem kann ich so gut über völlig absurde Kleinigkeiten lachen wie mit dir.'],
       ['Zuhören', 'Es tut unglaublich gut zu wissen, dass ich dir einfach alles erzählen kann.'],
       ['Weihnachtsstimmung', '100 kleine Bäume in einer Wohnung sind vielleicht leicht übertrieben — aber genau mein Stil, wenn es um dich geht.'],
       ['Lieblingsplatz', 'Mein liebster Platz ist ziemlich unspektakulär: einfach direkt neben dir.'],
-      ['Du bist besonders', 'Du machst aus gewöhnlichen Tagen Momente, an die ich mich noch lange erinnere.'],
+      ['Was ich an dir liebe: Wie du Tage besonders machst', 'Du machst aus gewöhnlichen Tagen Momente, an die ich mich noch lange erinnere.'],
       ['Kleiner Gruß zwischendurch', 'Einfach mal so, ohne großen Anlass: Schön, dass es dich gibt, Laura.'],
       ['Sonntagsmorgen', 'Nichts schlägt einen entspannten Sonntag ohne Wecker mit dir.'],
-      ['Verlässlich', 'Zu wissen, dass wir füreinander da sind, gibt mir mehr Ruhe als alles andere.'],
+      ['Was ich an dir liebe: Deine Verlässlichkeit', 'Zu wissen, dass wir füreinander da sind, gibt mir mehr Ruhe als alles andere.'],
       ['Aufmerksam gefunden', 'Wieder einer weniger im Versteck! Deine Sammlung wächst langsam richtig schön an.'],
-      ['Wärme', 'Du hast eine Art, Räume und Menschen sofort ein bisschen wärmer zu machen.'],
-      ['Gute Gespräche', 'Ich liebe unsere langen Gespräche spät abends, wenn eigentlich schon längst Schlafenszeit wäre.'],
+      ['Was ich an dir liebe: Unsere Gespräche', 'Ich liebe unsere langen Gespräche spät abends, wenn eigentlich schon längst Schlafenszeit wäre.'],
       ['Mein Ruhepol', 'Wenn mein Kopf voll ist, reichen oft fünf Minuten mit dir, damit wieder Ordnung reinkommt.'],
-      ['Einfach du', 'Bleib genau so, wie du bist — mit deinen Ecken, deinem Kopf, deinem Herz und deinem Lachen.'],
+      ['Was ich an dir liebe: Dass du einfach du bist', 'Bleib genau so, wie du bist — mit deinen Ecken, deinem Kopf, deinem Herz und deinem Lachen.'],
       ['Winterspaziergang', 'Kalte Luft, dicke Jacken, rote Nasen und danach ab ins Warme — lass uns das bald machen.'],
       ['Stolz auf dich', 'Ich bin wirklich stolz auf dich, auch wenn ich das wahrscheinlich viel zu selten laut sage.'],
       ['Kleine Geste', 'Die größten Dinge in einer Beziehung sind am Ende meistens die hundert kleinen Momente dazwischen.'],
       ['Erinnerungen', 'Ich freue mich darauf, noch unzählige Geschichten zu sammeln, über die wir später gemeinsam lachen.'],
       ['Schöner Fund', 'Diesen Baum habe ich mir beim Verstecken besonders gut überlegt — schön, dass du ihn entdeckt hast.'],
-      ['Vertrauen', 'Dir blind vertrauen zu können ist eines der schönsten Gefühle, die ich kenne.'],
+      ['Was ich an dir liebe: Dein Vertrauen', 'Dir blind vertrauen zu können ist eines der schönsten Gefühle, die ich kenne.'],
       ['Kein Kitsch, nur ehrlich', 'Ich brauche keine großen pathetischen Sprüche — ich bin einfach jeden Tag gern mit dir zusammen.'],
-      ['Dein Stil', 'Du hast ein unfassbar gutes Gespür für schöne Dinge (na gut, bei mir hat’s ja auch geklappt).'],
+      ['Was ich an dir liebe: Dein Stil', 'Du hast ein unfassbar gutes Gespür für schöne Dinge (na gut, bei mir hat’s ja auch geklappt).'],
       ['Warmes Licht', 'Wenn es draußen grau und nass ist, bringst du trotzdem gute Laune rein.'],
       ['Gemeinsame Küche', 'Zusammen kochen, Musik an, zwischendurch probieren — sollten wir noch öfter machen.'],
       ['Wunschliste', 'Auf meiner persönlichen Weihnachtsliste steht eigentlich nichts mehr — ich habe dich ja schon.'],
       ['Kurz innehalten', 'Schau mal kurz auf deinen Fortschrittsbalken: Du bist schon richtig weit gekommen!'],
-      ['Dein großes Herz', 'Wie liebevoll und hilfsbereit du mit Menschen umgehst, die dir wichtig sind, beeindruckt mich immer wieder.'],
-      ['Nähe', 'Ein kurzer Kuss im Vorbeigehen reicht manchmal schon für den ganzen restlichen Nachmittag.'],
+      ['Was ich an dir liebe: Deine Nähe', 'Ein kurzer Kuss im Vorbeigehen reicht manchmal schon für den ganzen restlichen Nachmittag.'],
       ['Zukunftspläne', 'Mit dir Pläne zu schmieden macht einfach Spaß, weil man sofort Lust bekommt, sie wirklich umzusetzen.'],
       ['Gute Wahl', 'Wenn ich mich noch einmal entscheiden müsste, würde ich jedes einzelne Mal wieder dich wählen, Laura.'],
       ['Kleine Pause vom Trubel', 'Der Dezember ist oft hektisch — lass uns darauf achten, dass wir ihn trotzdem genießen.'],
-      ['Dein Blick', 'Ich erkenne mittlerweile an einem einzigen Blick von dir, ob du gerade müde, hungrig oder kurz vor einem Lachanfall bist.'],
+      ['Was ich an dir liebe: Deine Blicke', 'Ich erkenne mittlerweile an einem einzigen Blick von dir, ob du gerade müde, hungrig oder kurz vor einem Lachanfall bist.'],
       ['Alltagsglück', 'Sogar Einkaufen oder Aufräumen ist mit dir halb so schlimm (meistens jedenfalls).'],
       ['Danke fürs Dasein', 'Danke, dass du mich auffängst, wenn mal was schiefläuft, und dich mit mir freust, wenn’s gut läuft.'],
       ['Noch mehr Verstecke', 'Hättest du gedacht, dass in einer Wohnung überhaupt Platz für 100 kleine Bäume ist?'],
       ['Lieblingsmoment', 'Abends nach Hause kommen und wissen, dass du da bist — unschlagbar.'],
-      ['Deine Neugier', 'Ich mag es sehr, wie offen du für Neues bist und wie leicht man dich für gute Ideen begeistern kann.'],
+      ['Was ich an dir liebe: Deine Neugier', 'Ich mag es sehr, wie offen du für Neues bist und wie leicht man dich für gute Ideen begeistern kann.'],
       ['Ehrlichkeit', 'Bei uns muss nichts perfekt sein, solange es echt ist. Genau das liebe ich an uns.'],
       ['Wärmende Gedanken', 'Egal wo ich gerade bin: Ein kurzer Gedanke an dich reicht, und meine Laune geht nach oben.'],
-      ['Geborgenheit', 'In deinen Armen fühlt sich die Welt sofort ein ganzes Stück ruhiger an.'],
+      ['Was ich an dir liebe: Geborgenheit', 'In deinen Armen fühlt sich die Welt sofort ein ganzes Stück ruhiger an.'],
       ['Halbzeit-Gefühl', 'Mit jedem gefundenen Baum wird deine Sammlung vollständiger — ich bin gespannt, welchen du ganz am Ende findest.'],
       ['Dein Lächeln am Morgen', 'Selbst vor dem ersten Kaffee bist du für mich der schönste Anblick des Tages.'],
       ['Kleine Aufmerksamkeit', 'Dieser Baum hat keinen großen Auftrag — er wollte dir nur kurz sagen, dass du wundervoll bist.'],
       ['Unser Tempo', 'Mir gefällt, wie gut wir unseren eigenen Rhythmus gefunden haben.'],
       ['Herzschlag', 'Du bist der Mensch, bei dem ich ankommen kann, ganz ohne Erklärungen.'],
-      ['Wunderbare Details', 'Es sind gerade die kleinen Eigenheiten an dir, die ich am allermeisten mag.'],
+      ['Was ich an dir liebe: Deine kleinen Eigenheiten', 'Es sind gerade die kleinen Details an dir, die ich am allermeisten mag.'],
       ['Gute Zeiten', 'Das Beste an diesem Jahr waren definitiv die Momente, die wir zusammen hatten.'],
       ['Noch viele Winter', 'Auf noch ganz viele gemeinsame Dezember, Lichter, Plätzchen und Abende zu zweit.'],
       ['Schatzsucherin', 'Langsam kenne ich wohl kein Versteck mehr, das vor dir sicher wäre.'],
       ['Dankbar', 'Ich bin ehrlich dankbar für jedes Stück Weg, das wir zusammen gehen.'],
       ['Mein Glück', 'Dass sich unsere Wege gekreuzt haben, war mein größter Glücksfall.'],
-      ['Für dich gemacht', 'Jeder einzelne Baum hier erinnert dich daran, wie viel Mühe und Liebe du mir wert bist.'],
-      ['Fast komplett', 'Du hast dir wirklich Mühe gegeben, all diese kleinen Bäume aufzuspüren — ich hoffe, sie begleiten dich noch lange.'],
       ['Baum Nr. 100 — Frohe Weihnachten, Laura', 'Du hast Baum Nummer 100 entdeckt! Danke für alles, was wir teilen. Frohe Weihnachten — ich liebe dich.']
     ];
 
@@ -1132,18 +1421,32 @@
       let normalIdx = 0;
       const totalCombos = allCombos.length; // 2 * 7 * 3 * 7 = 294 Varianten
       for (let nr = 1; nr <= 100; nr++) {
-        // Deterministische, 100% eindeutige Verteilung über alle 294 möglichen Kombinationen (73 ist teilerfremd zu 294)
         const combo = allCombos[((nr - 1) * 73 + 11) % totalCombos];
         const code = FIXED_100_CODES[nr - 1];
 
-        if (GUTSCHEIN_BAEUME[nr]) {
+        if (TRUHEN_BAEUME[nr]) {
+          const t = TRUHEN_BAEUME[nr];
+          list.push({
+            nr, code, ...combo,
+            typ: 'truhe',
+            truheNr: t.truheNr,
+            schlossCode: t.schlossCode,
+            titel: t.titel,
+            text: t.text
+          });
+        } else if (GUTSCHEIN_BAEUME[nr]) {
           const g = GUTSCHEIN_BAEUME[nr];
+          const artText = g.gutscheinArt === 'ware'
+            ? `einen ${g.gutscheinWert ? g.gutscheinWert + '-' : ''}Warengutschein`
+            : 'einen persönlichen Gutschein';
           list.push({
             nr, code, ...combo,
             typ: 'gutschein',
             titel: `Kleine Überraschung an Baum Nr. ${nr}`,
-            text: `Schau mal, Laura — hinter diesem kleinen Baum habe ich einen Gutschein für dich hinterlegt.`,
+            text: `Schau mal, Laura — hinter diesem kleinen Baum habe ich ${artText} für dich hinterlegt.`,
             gutscheinNr: g.gutscheinNr,
+            gutscheinArt: g.gutscheinArt,
+            gutscheinWert: g.gutscheinWert,
             gutscheinTitel: g.gutscheinTitel,
             gutscheinBeschreibung: g.gutscheinBeschreibung,
             pdfPfad: g.pdfPfad
@@ -1174,18 +1477,25 @@
     const DEFAULT_BAUM_DATEN = buildDefaultBaumDaten();
 
     /* ============================================================================
-       3. ZUSTAND & LOCALSTORAGE
+       3. ZUSTAND, EINGEBETTETE KONFIG & LOCALSTORAGE
        ============================================================================ */
     const LS_DISCOVERED = 'laura100_v1_discovered';
     const LS_THOUGHTS   = 'laura100_v1_thoughts';
-    const LS_CUSTOM_CFG = 'laura100_v2_custom_trees';
+    const LS_CUSTOM_CFG = 'laura100_v3_custom_trees';
     const LS_NOTIFY_CFG = 'laura100_v1_notify_cfg';
+    const LS_PDF_MODE   = 'laura100_v1_pdf_mode';
     const LS_EVENT_LOG  = 'laura100_v1_event_log';
+    const PDF_DB_NAME   = 'laura100_pdf_storage_v1';
+    const PDF_STORE     = 'pdfs';
 
+    let INITIAL_HTML_TEMPLATE = '';
     let BAUM_DATEN = [];
+    let uploadedPdfMap = {}; // { [nr]: { name, size, base64 } }
+    let voucherRenderToken = 0;
     let discoveredNrs = new Set();
     let thoughtStatusByNr = {};
     let activeNotifyConfig = { ...BENACHRICHTIGUNG_CONFIG };
+    let useOwnPdfFiles = EIGENE_PDF_DATEIEN_NUTZEN;
 
     let activeMainTab = 'decoder';
     let selSpitzeTyp = 'ganz';
@@ -1196,7 +1506,138 @@
 
     let pendingThoughtNr = null;
     let currentModalEntry = null;
+    let currentEditorNr = null;
     let lastAnimIdx = -1;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function captureInitialHtmlTemplate() {
+      const clone = document.documentElement.cloneNode(true);
+      clone.querySelectorAll('style').forEach(st => {
+        if (st.id !== 'mainAppStyle') st.remove();
+      });
+      INITIAL_HTML_TEMPLATE = '<!DOCTYPE html>\n' + clone.outerHTML;
+    }
+
+    function readEmbeddedConfig() {
+      try {
+        const el = document.getElementById('eingebetteteKonfig');
+        if (!el) return {};
+        const parsed = JSON.parse(el.textContent || '{}');
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function readEmbeddedPdfs() {
+      try {
+        const el = document.getElementById('eingebettetePdfs');
+        if (!el) return {};
+        const parsed = JSON.parse(el.textContent || '{}');
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    // Hilfsfunktionen für PDF-Binärdaten & IndexedDB-Speicher (unterstützt große PDFs problemlos)
+    function uint8ToBase64(bytes) {
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return btoa(binary);
+    }
+
+    function base64ToUint8(b64) {
+      const binary = atob(b64);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    function openPdfDb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('IndexedDB nicht verfügbar'));
+        const req = indexedDB.open(PDF_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(PDF_STORE)) {
+            db.createObjectStore(PDF_STORE, { keyPath: 'nr' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadPdfsFromDb() {
+      try {
+        const db = await openPdfDb();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(PDF_STORE, 'readonly');
+          const req = tx.objectStore(PDF_STORE).getAll();
+          req.onsuccess = () => {
+            const map = {};
+            (req.result || []).forEach(rec => {
+              if (rec && rec.nr != null && rec.base64) {
+                map[String(rec.nr)] = { name: rec.name, size: rec.size, base64: rec.base64 };
+              }
+            });
+            resolve(map);
+          };
+          req.onerror = () => resolve({});
+        });
+      } catch (e) {
+        return {};
+      }
+    }
+
+    async function savePdfToDb(nr, record) {
+      try {
+        const db = await openPdfDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(PDF_STORE, 'readwrite');
+          tx.objectStore(PDF_STORE).put({ nr: String(nr), ...record });
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {}
+    }
+
+    async function deletePdfFromDb(nr) {
+      try {
+        const db = await openPdfDb();
+        await new Promise((resolve) => {
+          const tx = db.transaction(PDF_STORE, 'readwrite');
+          tx.objectStore(PDF_STORE).delete(String(nr));
+          tx.oncomplete = resolve;
+          tx.onerror = resolve;
+        });
+      } catch (e) {}
+    }
+
+    async function clearPdfDb() {
+      try {
+        const db = await openPdfDb();
+        await new Promise((resolve) => {
+          const tx = db.transaction(PDF_STORE, 'readwrite');
+          tx.objectStore(PDF_STORE).clear();
+          tx.oncomplete = resolve;
+          tx.onerror = resolve;
+        });
+      } catch (e) {}
+    }
 
     function getLabel(group, id) {
       const item = MERKMAL_KONFIG[group]?.find(x => x.id === id);
@@ -1209,7 +1650,34 @@
     }
 
     function loadAllData() {
-      BAUM_DATEN = DEFAULT_BAUM_DATEN.map(b => ({ ...b }));
+      const embedded = readEmbeddedConfig();
+
+      // Basis: Entweder aus eingebetteter Konfiguration oder Standard-Daten
+      if (Array.isArray(embedded.baeume) && embedded.baeume.length === 100) {
+        BAUM_DATEN = embedded.baeume.map(b => ({ ...b }));
+      } else {
+        BAUM_DATEN = DEFAULT_BAUM_DATEN.map(b => ({ ...b }));
+      }
+
+      activeNotifyConfig = {
+        ...BENACHRICHTIGUNG_CONFIG,
+        ...(embedded.benachrichtigung && typeof embedded.benachrichtigung === 'object' ? embedded.benachrichtigung : {})
+      };
+
+      useOwnPdfFiles = typeof embedded.eigenePdfNutzen === 'boolean'
+        ? embedded.eigenePdfNutzen
+        : EIGENE_PDF_DATEIEN_NUTZEN;
+
+      // Eingebettete PDFs laden (und anschließend lokal gespeicherte aus IndexedDB ergänzen)
+      uploadedPdfMap = { ...readEmbeddedPdfs() };
+      loadPdfsFromDb().then(dbMap => {
+        uploadedPdfMap = { ...uploadedPdfMap, ...dbMap };
+        if (!document.getElementById('adminOverlay').classList.contains('hidden')) {
+          renderAdminTreeTable();
+        }
+      });
+
+      // Lokale Bearbeitungen & Fortschritt aus localStorage laden
       try {
         const custom = JSON.parse(localStorage.getItem(LS_CUSTOM_CFG) || '{}');
         BAUM_DATEN.forEach(b => {
@@ -1224,7 +1692,12 @@
 
         const savedNotify = JSON.parse(localStorage.getItem(LS_NOTIFY_CFG) || 'null');
         if (savedNotify && typeof savedNotify === 'object') {
-          activeNotifyConfig = { ...BENACHRICHTIGUNG_CONFIG, ...savedNotify };
+          activeNotifyConfig = { ...activeNotifyConfig, ...savedNotify };
+        }
+
+        const savedPdf = localStorage.getItem(LS_PDF_MODE);
+        if (savedPdf === 'true' || savedPdf === 'false') {
+          useOwnPdfFiles = savedPdf === 'true';
         }
       } catch (e) {
         // Stille Fehlerbehandlung bei eingeschränktem Storage
@@ -1241,19 +1714,54 @@
     function saveCustomTreeConfig() {
       const map = {};
       BAUM_DATEN.forEach(b => {
-        map[b.nr] = {
-          spitzeTyp: b.spitzeTyp,
-          spitzeFarbe: b.spitzeFarbe,
-          korpusFarbe: b.korpusFarbe,
-          fussFarbe: b.fussFarbe
-        };
+        map[b.nr] = { ...b };
       });
       try { localStorage.setItem(LS_CUSTOM_CFG, JSON.stringify(map)); } catch (e) {}
+    }
+
+    function toggleUseOwnPdf(val) {
+      useOwnPdfFiles = !!val;
+      try { localStorage.setItem(LS_PDF_MODE, String(useOwnPdfFiles)); } catch (e) {}
     }
 
     function getTotalFoundCount() {
       const foundThoughtsCount = Object.keys(thoughtStatusByNr).length;
       return discoveredNrs.size + foundThoughtsCount;
+    }
+
+    /**
+     * Erzeugt eine komplett fertige, eigenständige index.html mit allen
+     * bearbeiteten Botschaften, Farben, Gutscheinen & Benachrichtigungs-Einstellungen.
+     */
+    function exportFinalHtmlFile() {
+      if (document.getElementById('cfgAktiv')) {
+        saveAdminNotifyForm();
+      }
+      const payload = {
+        eigenePdfNutzen: useOwnPdfFiles,
+        benachrichtigung: activeNotifyConfig,
+        baeume: BAUM_DATEN
+      };
+      const safeJson = JSON.stringify(payload, null, 2).replace(/<\//g, '<\\/');
+      const safePdfsJson = JSON.stringify(uploadedPdfMap).replace(/<\//g, '<\\/');
+      let htmlOutput = INITIAL_HTML_TEMPLATE.replace(
+        /<script id="eingebetteteKonfig" type="application\/json">[\s\S]*?<\/script>/,
+        () => `<script id="eingebetteteKonfig" type="application/json">\n${safeJson}\n  <\/script>`
+      );
+      htmlOutput = htmlOutput.replace(
+        /<script id="eingebettetePdfs" type="application\/json">[\s\S]*?<\/script>/,
+        () => `<script id="eingebettetePdfs" type="application/json">\n${safePdfsJson}\n  <\/script>`
+      );
+
+      const blob = new Blob([htmlOutput], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
     /* ============================================================================
@@ -1278,8 +1786,8 @@
         }
         container.innerHTML = list.map(ev => `
           <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-champagne-400/10 last:border-0">
-            <span><strong class="text-champagne-200">Baum #${ev.baumNr}</strong> · ${ev.typLabel} · <code class="text-champagne-300">${ev.code}</code> (${ev.fortschritt})</span>
-            <span class="text-[11px] text-cream/50">${ev.zeitpunkt}</span>
+            <span><strong class="text-champagne-200">Baum #${escapeHtml(ev.baumNr)}</strong> · ${escapeHtml(ev.typLabel)} · <code class="text-champagne-300">${escapeHtml(ev.code)}</code> (${escapeHtml(ev.fortschritt)})</span>
+            <span class="text-[11px] text-cream/50">${escapeHtml(ev.zeitpunkt)}</span>
           </div>
         `).join('');
       } catch (e) {
@@ -1292,10 +1800,6 @@
       renderLocalEventLog();
     }
 
-    /**
-     * Sendet lautlos Benachrichtigungen an alle konfigurierten Kanäle.
-     * Bei isTest === false werden alle Fehler still abgefangen, sodass Laura niemals eine Fehlermeldung sieht.
-     */
     async function sendeBenachrichtigung(eventDaten, isTest = false) {
       const cfg = activeNotifyConfig;
       if (!isTest) {
@@ -1420,9 +1924,7 @@
 
       try {
         await Promise.allSettled(tasks);
-      } catch (e) {
-        // Immer still abfangen
-      }
+      } catch (e) {}
       return results;
     }
 
@@ -1443,7 +1945,6 @@
 
     /* ============================================================================
        5. LIVE-3D-SVG-VORSCHAU DER 3D-GEDRUCKTEN BÄUMCHEN
-       (Rundliche 3-Etagen-Form, kompakter Fuß & 3D-Stern — ganz oder halb)
        ============================================================================ */
     let svgUidCounter = 0;
 
@@ -1505,18 +2006,15 @@
         ? '#0b1713'
         : '#f6f2ea';
 
-      // Hilfsfunktion für die rundlich-plastischen Zweig-Wölbungen (wie beim echten 3D-Druck)
       const renderLobe = (pathD) => `
         <path d="${pathD}" fill="${cKorpus}"/>
         <path d="${pathD}" fill="url(#lobe3d_${uid})" stroke="rgba(0,0,0,0.14)" stroke-width="0.75"/>
       `;
 
-      // 5-zackiger, leicht bauchiger 3D-Stern oben auf der Baumkuppel
       const starPoints = "70,9.5 76.8,22.5 91.5,24.8 80.8,35.2 83.2,49.2 70,43.5 56.8,49.2 59.2,35.2 48.5,24.8 63.2,22.5";
 
       const starInnerContent = `
         <polygon points="${starPoints}" fill="${tipFill}" stroke="${tipStroke}" stroke-width="${spitzeFarbe === 'transparent' ? '1.35' : '1'}" stroke-linejoin="round"/>
-        <!-- Plastische 3D-Stern-Kanten -->
         <polygon points="70,9.5 70,32.5 48.5,24.8 63.2,22.5" fill="rgba(255,255,255,0.22)"/>
         <polygon points="70,32.5 91.5,24.8 80.8,35.2 83.2,49.2 70,43.5" fill="rgba(0,0,0,0.22)"/>
         <path d="M70,11 L70,32.5 M50,25.2 L70,32.5 M90,25.2 L70,32.5 M58,48 L70,32.5 M82,48 L70,32.5" stroke="rgba(255,255,255,0.26)" stroke-width="0.9" stroke-linecap="round"/>
@@ -1524,14 +2022,12 @@
         <polygon points="${starPoints}" fill="url(#starShade_${uid})"/>
       `;
 
-      // Bei "halb" wird die obere Sternspitze waagerecht abgetrennt — exakt wie beim linken Baum auf dem Foto
       const starSVG = spitzeTyp === 'ganz'
         ? `<g>${starInnerContent}</g>`
         : `
           <g clip-path="url(#halfStarClip_${uid})">
             ${starInnerContent}
           </g>
-          <!-- Flache Schnittkante des halben Sterns -->
           <ellipse cx="70" cy="24.9" rx="20.2" ry="2.6" fill="${tipFill}" stroke="rgba(255,255,255,0.52)" stroke-width="1"/>
           <ellipse cx="70" cy="24.9" rx="18.2" ry="1.5" fill="rgba(255,255,255,0.18)"/>
         `;
@@ -1539,7 +2035,6 @@
       return `
         <svg viewBox="0 0 140 172" class="w-full h-full drop-shadow-xl" aria-hidden="true">
           <defs>
-            <!-- Weiches 3D-Volumenlicht für die runden Baum-Wölbungen -->
             <radialGradient id="lobe3d_${uid}" cx="36%" cy="30%" r="72%">
               <stop offset="0%" stop-color="#ffffff" stop-opacity="0.32"/>
               <stop offset="46%" stop-color="#ffffff" stop-opacity="0.03"/>
@@ -1547,7 +2042,6 @@
               <stop offset="100%" stop-color="#000000" stop-opacity="0.34"/>
             </radialGradient>
 
-            <!-- Seitliche 3D-Schattierung für Fuß und Stern -->
             <linearGradient id="shade_${uid}" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>
               <stop offset="48%" stop-color="#ffffff" stop-opacity="0"/>
@@ -1560,7 +2054,6 @@
               <stop offset="100%" stop-color="#000000" stop-opacity="0.34"/>
             </linearGradient>
 
-            <!-- Schnittmaske für halben Stern (obere Spitze weggeschnitten) -->
             <clipPath id="halfStarClip_${uid}">
               <rect x="42" y="24.8" width="56" height="30"/>
             </clipPath>
@@ -1568,40 +2061,30 @@
             ${extraDefs}
           </defs>
 
-          <!-- Bodenschatten -->
           <ellipse cx="70" cy="157" rx="39" ry="6.2" fill="rgba(0,0,0,0.44)"/>
 
-          <!-- KOMPAKTER, ABGERUNDETER FUSS (direkt unter der unteren Baumreihe) -->
           <path d="M 38,133 L 102,133 C 101,146 92,155.5 70,155.5 C 48,155.5 39,146 38,133 Z" fill="${footFill}" stroke="${footStroke}" stroke-width="${fussFarbe === 'transparent' ? '1.35' : '0.9'}"/>
           ${fussFarbe === 'transparent' ? '<path d="M46,141 Q70,145 94,141" fill="none" stroke="rgba(255,255,255,0.58)" stroke-width="1.2" stroke-linecap="round"/>' : ''}
           <path d="M 38,133 L 102,133 C 101,146 92,155.5 70,155.5 C 48,155.5 39,146 38,133 Z" fill="url(#shade_${uid})"/>
-          <!-- Weicher Schatten vom Baumkorpus auf den Fuß -->
           <ellipse cx="70" cy="136.5" rx="30" ry="4.5" fill="rgba(0,0,0,0.22)"/>
-          ${nrLabel && !compact ? `<text x="70" y="150.5" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700" font-size="10.5" fill="${textFill}">#${nrLabel}</text>` : ''}
+          ${nrLabel && !compact ? `<text x="70" y="150.5" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700" font-size="10.5" fill="${textFill}">#${escapeHtml(nrLabel)}</text>` : ''}
 
-          <!-- STERN-SPITZE (sitzt leicht eingebettet auf der oberen Baumkuppel) -->
           ${starSVG}
 
-          <!-- BAUMKORPUS: Grundsilhouette gegen Lücken -->
           <path d="M 70,47 C 52,49 38,72 34,94 C 24,106 19,124 27,134 C 37,143 53,144 70,144 C 87,144 103,143 113,134 C 121,124 116,106 106,94 C 102,72 88,49 70,47 Z" fill="${cKorpus}"/>
 
-          <!-- UNTERE REIHE (breite, rundliche Zweig-Wölbungen) -->
           ${renderLobe("M 48,101 C 26,104 16,118 22,130 C 28,140 44,143 56,138 C 62,135 61,117 55,105 Z")}
           ${renderLobe("M 92,101 C 114,104 124,118 118,130 C 112,140 96,143 84,138 C 78,135 79,117 85,105 Z")}
           ${renderLobe("M 70,102 C 53,102 45,116 47,129 C 49,141 59,145 70,145 C 81,145 91,141 93,129 C 95,116 87,102 70,102 Z")}
 
-          <!-- Tiefenschatten unter der mittleren Reihe -->
           <ellipse cx="70" cy="112" rx="39" ry="7.5" fill="rgba(0,0,0,0.18)"/>
 
-          <!-- MITTLERE REIHE (3 weiche, plastische Wölbungen) -->
           ${renderLobe("M 53,74 C 33,78 25,94 30,106 C 35,115 49,117 59,112 C 64,109 63,91 58,79 Z")}
           ${renderLobe("M 87,74 C 107,78 115,94 110,106 C 105,115 91,117 81,112 C 76,109 77,91 82,79 Z")}
           ${renderLobe("M 70,73 C 56,73 49,87 51,100 C 53,112 60,117 70,117 C 80,117 87,112 89,100 C 91,87 84,73 70,73 Z")}
 
-          <!-- Tiefenschatten unter der oberen Reihe -->
           <ellipse cx="70" cy="83.5" rx="28" ry="6.5" fill="rgba(0,0,0,0.18)"/>
 
-          <!-- OBERE REIHE (rundliche Kuppel direkt unter dem Stern) -->
           ${renderLobe("M 61,48 C 45,53 37,67 42,78 C 46,85 57,87 65,83 C 68,80 67,62 63,51 Z")}
           ${renderLobe("M 79,48 C 95,53 103,67 98,78 C 94,85 83,87 75,83 C 72,80 73,62 77,51 Z")}
           ${renderLobe("M 70,46 C 58,47 53,60 55,73 C 57,84 62,88 70,88 C 78,88 83,84 85,73 C 87,60 82,47 70,46 Z")}
@@ -1618,20 +2101,24 @@
       const inactive = `${base} flex bg-spruce-950/65 border border-champagne-400/18 text-cream/75 hover:border-champagne-400/40 hover:text-cream`;
       const activeGold = `${base} flex bg-gradient-to-r from-champagne-200 via-champagne-300 to-champagne-400 text-spruce-950 font-semibold shadow-md shadow-black/20`;
       const activeWine = `${base} flex bg-gradient-to-r from-wine-600 to-wine-500 text-cream font-semibold shadow-md shadow-black/20`;
+      const activeAmber = `${base} flex bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-spruce-950 font-semibold shadow-md shadow-black/20`;
 
       document.getElementById('navTabDecoder').className = tab === 'decoder' ? activeGold : inactive;
       document.getElementById('navTabRedeem').className  = tab === 'redeem'  ? activeGold : inactive;
       document.getElementById('navTabForest').className  = tab === 'forest'  ? activeGold : inactive;
 
       const vBtn = document.getElementById('navTabVouchers');
+      const cBtn = document.getElementById('navTabChests');
       const tBtn = document.getElementById('navTabThoughts');
       if (!vBtn.classList.contains('hidden')) vBtn.className = tab === 'vouchers' ? activeGold : inactive;
+      if (!cBtn.classList.contains('hidden')) cBtn.className = tab === 'chests'   ? activeAmber : inactive;
       if (!tBtn.classList.contains('hidden')) tBtn.className = tab === 'thoughts' ? activeWine : inactive;
 
       document.getElementById('viewDecoder').classList.toggle('hidden', tab !== 'decoder');
       document.getElementById('viewRedeem').classList.toggle('hidden', tab !== 'redeem');
       document.getElementById('viewForest').classList.toggle('hidden', tab !== 'forest');
       document.getElementById('viewVouchers').classList.toggle('hidden', tab !== 'vouchers');
+      document.getElementById('viewChests').classList.toggle('hidden', tab !== 'chests');
       document.getElementById('viewThoughts').classList.toggle('hidden', tab !== 'thoughts');
     }
 
@@ -1782,7 +2269,6 @@
           thoughtStatusByNr[entry.nr] = 'wartend';
           saveProgress();
           refreshAllViews();
-          // Lautlose Benachrichtigung für neu entdeckten, versiegelten Gedanken
           sendeBenachrichtigung(createEventPayload(entry, 'Bedenken (versiegelt)'), false);
         }
 
@@ -1797,8 +2283,9 @@
           discoveredNrs.add(entry.nr);
           saveProgress();
           refreshAllViews();
-          // Lautlose Benachrichtigung für neu eingelöste Botschaft / Gutschein
-          const label = entry.typ === 'gutschein' ? `Gutschein (${entry.gutscheinTitel})` : 'Botschaft';
+          const label = entry.typ === 'gutschein'
+            ? `Gutschein (${entry.gutscheinTitel})`
+            : (entry.typ === 'truhe' ? `Truhe #${entry.truheNr || 1} (Code: ${entry.schlossCode || '----'})` : 'Botschaft');
           sendeBenachrichtigung(createEventPayload(entry, label), false);
         }
         playAnimation(null, entry.nr, () => openMessageModal(entry));
@@ -1813,7 +2300,7 @@
     function openThoughtPrompt(entry) {
       pendingThoughtNr = entry.nr;
       document.getElementById('promptTreeNr').textContent = `Baum Nr. ${entry.nr}`;
-      document.getElementById('promptHinweisText').textContent = entry.hinweis;
+      document.getElementById('promptHinweisText').textContent = entry.hinweis || 'Hier habe ich dir einen persönlichen Gedanken aufgeschrieben.';
       const m = document.getElementById('thoughtPromptModal');
       m.classList.remove('hidden');
       m.classList.add('flex');
@@ -1830,7 +2317,6 @@
       const entry = BAUM_DATEN.find(b => b.nr === pendingThoughtNr);
       if (!entry) return;
 
-      // Dauerhaft auf 'gelesen' umstellen (nicht rückgängig machbar)
       const wasSealed = thoughtStatusByNr[entry.nr] !== 'gelesen';
       thoughtStatusByNr[entry.nr] = 'gelesen';
       saveProgress();
@@ -1849,33 +2335,235 @@
 
     function openMessageModal(entry) {
       currentModalEntry = entry;
-      const badge = document.getElementById('modalNumBadge');
-      if (entry.typ === 'bedenken') {
-        badge.textContent = `Ehrlicher Gedanke • Baum Nr. ${entry.nr}`;
-        badge.className = 'px-3 py-1 rounded-full text-[11px] tracking-wider uppercase bg-wine-600/75 border border-rose-200/35 text-rose-100';
-      } else {
-        badge.textContent = `Baum Nr. ${entry.nr}`;
-        badge.className = 'px-3 py-1 rounded-full text-[11px] tracking-wider uppercase bg-spruce-800 border border-champagne-400/30 text-champagne-200';
+      const isVoucher = entry.typ === 'gutschein';
+
+      // Bei Gutscheinen: nur Bild + Code + PDF-Download anzeigen (ohne Titel-/Text-Kasten)
+      document.getElementById('modalStandardHeader').classList.toggle('hidden', isVoucher);
+      document.getElementById('modalTextWrap').classList.toggle('hidden', isVoucher);
+
+      if (!isVoucher) {
+        const badge = document.getElementById('modalNumBadge');
+        if (entry.typ === 'bedenken') {
+          badge.textContent = `Ehrlicher Gedanke • Baum Nr. ${entry.nr}`;
+          badge.className = 'px-3 py-1 rounded-full text-[11px] tracking-wider uppercase bg-wine-600/75 border border-rose-200/35 text-rose-100';
+        } else if (entry.typ === 'truhe') {
+          badge.textContent = `Truhe #${entry.truheNr || 1} • Baum Nr. ${entry.nr}`;
+          badge.className = 'px-3 py-1 rounded-full text-[11px] tracking-wider uppercase bg-amber-500/25 border border-amber-300/45 text-amber-100';
+        } else {
+          badge.textContent = `Baum Nr. ${entry.nr}`;
+          badge.className = 'px-3 py-1 rounded-full text-[11px] tracking-wider uppercase bg-spruce-800 border border-champagne-400/30 text-champagne-200';
+        }
+
+        document.getElementById('modalCodeBadge').textContent = entry.code;
+        document.getElementById('modalTreeMini').innerHTML = createTreeSVG(entry.spitzeTyp, entry.spitzeFarbe, entry.korpusFarbe, entry.fussFarbe, entry.nr, true);
+        document.getElementById('modalTitle').textContent = entry.titel;
+        document.getElementById('modalText').textContent = entry.text;
       }
 
-      document.getElementById('modalCodeBadge').textContent = entry.code;
-      document.getElementById('modalTreeMini').innerHTML = createTreeSVG(entry.spitzeTyp, entry.spitzeFarbe, entry.korpusFarbe, entry.fussFarbe, entry.nr, true);
-      document.getElementById('modalTitle').textContent = entry.titel;
-      document.getElementById('modalText').textContent = entry.text;
-
       const vBox = document.getElementById('voucherBox');
-      if (entry.typ === 'gutschein') {
-        document.getElementById('voucherTitle').textContent = entry.gutscheinTitel;
-        document.getElementById('voucherDesc').textContent = entry.gutscheinBeschreibung;
+      if (isVoucher) {
+        const displayCode = (entry.gutscheinCode && entry.gutscheinCode.trim()) ? entry.gutscheinCode.trim() : entry.code;
+        document.getElementById('voucherCodeDisplay').textContent = displayCode;
+        document.getElementById('copyVoucherCodeBtn').textContent = 'Code kopieren';
         vBox.classList.remove('hidden');
         document.getElementById('downloadVoucherBtn').onclick = () => downloadVoucherPDF(entry);
+        renderVoucherVisual(entry);
       } else {
         vBox.classList.add('hidden');
+      }
+
+      const cBox = document.getElementById('chestBox');
+      if (entry.typ === 'truhe') {
+        const digits = String(entry.schlossCode || '0000').padEnd(4, '0').slice(0, 4).split('');
+        document.getElementById('chestLabelTitle').textContent = `Truhe #${entry.truheNr || 1}`;
+        document.getElementById('chestDigitsWrap').innerHTML = digits.map(d => `
+          <span class="w-12 h-14 sm:w-14 sm:h-16 rounded-xl bg-spruce-950 border-2 border-amber-300/60 shadow-inner flex items-center justify-center font-mono text-3xl sm:text-4xl font-bold text-amber-200">
+            ${escapeHtml(d)}
+          </span>
+        `).join('');
+        document.getElementById('copyChestCodeBtn').textContent = 'Kombination kopieren';
+        cBox.classList.remove('hidden');
+      } else {
+        cBox.classList.add('hidden');
       }
 
       const m = document.getElementById('messageModal');
       m.classList.remove('hidden');
       m.classList.add('flex');
+    }
+
+    function copyCurrentVoucherCode() {
+      if (!currentModalEntry || currentModalEntry.typ !== 'gutschein') return;
+      const code = (currentModalEntry.gutscheinCode && currentModalEntry.gutscheinCode.trim())
+        ? currentModalEntry.gutscheinCode.trim()
+        : currentModalEntry.code;
+      copyTextFallback(code);
+      const btn = document.getElementById('copyVoucherCodeBtn');
+      btn.textContent = '✓ Kopiert';
+      setTimeout(() => { btn.textContent = 'Code kopieren'; }, 1800);
+    }
+
+    /**
+     * Rendert für Gutscheine ausschließlich das Bild:
+     * 1. Eigenes Bild (entry.bildPfad), falls angegeben
+     * 2. Sonst automatisch Seite 1 der hinterlegten PDF (hochgeladen oder Server-Pfad) via PDF.js
+     * 3. Sonst eine edle, direkt auf Canvas gezeichnete Gutschein-Vorschaukarte
+     */
+    async function renderVoucherVisual(entry) {
+      const token = ++voucherRenderToken;
+      const imgEl = document.getElementById('voucherImgPreview');
+      const canvasEl = document.getElementById('voucherPdfCanvas');
+      const loadEl = document.getElementById('voucherPdfLoading');
+
+      imgEl.classList.add('hidden');
+      canvasEl.classList.add('hidden');
+      loadEl.classList.add('hidden');
+
+      if (entry.bildPfad && entry.bildPfad.trim()) {
+        imgEl.onload = () => {
+          if (token !== voucherRenderToken) return;
+          loadEl.classList.add('hidden');
+          imgEl.classList.remove('hidden');
+        };
+        imgEl.onerror = () => {
+          if (token !== voucherRenderToken) return;
+          imgEl.classList.add('hidden');
+          renderPdfOrFallbackToCanvas(entry, canvasEl, loadEl, token);
+        };
+        loadEl.classList.remove('hidden');
+        imgEl.src = entry.bildPfad.trim();
+        return;
+      }
+
+      await renderPdfOrFallbackToCanvas(entry, canvasEl, loadEl, token);
+    }
+
+    async function renderPdfPageToCanvas(canvas, pdfSource) {
+      if (!window.pdfjsLib) throw new Error('PDF.js nicht geladen');
+      if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+      const loadingTask = pdfjsLib.getDocument(pdfSource);
+      const pdf = await loadingTask.promise;
+      const page = await pdf.getPage(1);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const targetWidth = 840;
+      const scale = Math.min(2.4, Math.max(1.2, targetWidth / baseViewport.width));
+      const viewport = page.getViewport({ scale });
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    }
+
+    async function renderPdfOrFallbackToCanvas(entry, canvasEl, loadEl, token) {
+      const uploaded = uploadedPdfMap[String(entry.nr)];
+      let pdfSource = null;
+
+      if (uploaded && uploaded.base64) {
+        pdfSource = { data: base64ToUint8(uploaded.base64) };
+      } else if (useOwnPdfFiles && entry.pdfPfad && entry.pdfPfad.trim()) {
+        pdfSource = { url: entry.pdfPfad.trim() };
+      }
+
+      if (pdfSource) {
+        loadEl.classList.remove('hidden');
+        try {
+          await renderPdfPageToCanvas(canvasEl, pdfSource);
+          if (token !== voucherRenderToken) return;
+          loadEl.classList.add('hidden');
+          canvasEl.classList.remove('hidden');
+          return;
+        } catch (err) {
+          // Stiller Fallback auf gezeichnete Gutscheinkarte
+        }
+      }
+
+      if (token !== voucherRenderToken) return;
+      loadEl.classList.add('hidden');
+      drawFallbackVoucherCanvas(canvasEl, entry);
+      canvasEl.classList.remove('hidden');
+    }
+
+    function drawFallbackVoucherCanvas(canvas, entry) {
+      const w = canvas.width = 780;
+      const h = canvas.height = 480;
+      const ctx = canvas.getContext('2d');
+
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#142920');
+      bg.addColorStop(0.55, '#0b1713');
+      bg.addColorStop(1, '#08110e');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Doppelter Champagner-Gold-Rahmen
+      ctx.strokeStyle = '#d9b574';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(24, 24, w - 48, h - 48);
+      ctx.strokeStyle = 'rgba(217, 181, 116, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(36, 36, w - 72, h - 72);
+
+      const isWare = entry.gutscheinArt === 'ware';
+      const subLabel = isWare
+        ? `WARENGUTSCHEIN${entry.gutscheinWert ? '  •  ' + entry.gutscheinWert : ''}`
+        : 'PERSÖNLICHER GUTSCHEIN';
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e8ca91';
+      ctx.font = '600 15px Inter, sans-serif';
+      ctx.fillText('FÜR LAURA  •  WEIHNACHTEN', w / 2, 92);
+
+      ctx.fillStyle = 'rgba(246, 242, 234, 0.72)';
+      ctx.font = '500 14px Inter, sans-serif';
+      ctx.fillText(subLabel, w / 2, 126);
+
+      ctx.fillStyle = '#f6f2ea';
+      ctx.font = '600 54px Georgia, serif';
+      ctx.fillText('Gutschein', w / 2, 198);
+
+      ctx.strokeStyle = 'rgba(217, 181, 116, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 150, 224);
+      ctx.lineTo(w / 2 + 150, 224);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e8ca91';
+      ctx.font = '600 30px Georgia, serif';
+      ctx.fillText(entry.gutscheinTitel || 'Gutschein', w / 2, 282);
+
+      // Mehrzeilige Beschreibung sauber umbrechen
+      const desc = entry.gutscheinBeschreibung || 'Jederzeit einlösbar — frohe Weihnachten!';
+      ctx.fillStyle = 'rgba(246, 242, 234, 0.85)';
+      ctx.font = '400 18px Inter, sans-serif';
+      const words = desc.split(/\s+/);
+      let line = '';
+      let y = 332;
+      for (const word of words) {
+        const test = line ? line + ' ' + word : word;
+        if (ctx.measureText(test).width > w - 150 && line) {
+          ctx.fillText(line, w / 2, y);
+          line = word;
+          y += 28;
+          if (y > 410) break;
+        } else {
+          line = test;
+        }
+      }
+      if (line && y <= 410) ctx.fillText(line, w / 2, y);
+    }
+
+    function copyCurrentChestCode() {
+      if (!currentModalEntry || currentModalEntry.typ !== 'truhe') return;
+      const code = String(currentModalEntry.schlossCode || '');
+      copyTextFallback(code);
+      const btn = document.getElementById('copyChestCodeBtn');
+      btn.textContent = '✓ Kopiert';
+      setTimeout(() => { btn.textContent = 'Kombination kopieren'; }, 1800);
     }
 
     function closeMessageModal() {
@@ -1896,6 +2584,7 @@
        ============================================================================ */
     function refreshAllViews() {
       const foundVouchers = BAUM_DATEN.filter(b => b.typ === 'gutschein' && discoveredNrs.has(b.nr));
+      const foundChests   = BAUM_DATEN.filter(b => b.typ === 'truhe' && discoveredNrs.has(b.nr)).sort((a, b) => (a.truheNr || 0) - (b.truheNr || 0));
       const foundThoughts = BAUM_DATEN.filter(b => b.typ === 'bedenken' && !!thoughtStatusByNr[b.nr]);
       const totalFound = discoveredNrs.size + foundThoughts.length;
 
@@ -1904,8 +2593,10 @@
 
       const wrap = document.getElementById('secretCountersWrap');
       const vCounter = document.getElementById('secretVoucherCounter');
+      const cCounter = document.getElementById('secretChestCounter');
       const tCounter = document.getElementById('secretThoughtCounter');
       const vTab = document.getElementById('navTabVouchers');
+      const cTab = document.getElementById('navTabChests');
       const tTab = document.getElementById('navTabThoughts');
 
       if (foundVouchers.length > 0) {
@@ -1921,6 +2612,19 @@
         if (activeMainTab === 'vouchers') switchMainTab('decoder');
       }
 
+      if (foundChests.length > 0) {
+        cCounter.classList.remove('hidden');
+        cCounter.classList.add('inline-flex');
+        document.getElementById('secretChestCounterText').textContent =
+          foundChests.length === 1 ? '1 Truhen-Code' : `${foundChests.length} Truhen-Codes`;
+        cTab.classList.remove('hidden');
+      } else {
+        cCounter.classList.add('hidden');
+        cCounter.classList.remove('inline-flex');
+        cTab.classList.add('hidden');
+        if (activeMainTab === 'chests') switchMainTab('decoder');
+      }
+
       if (foundThoughts.length > 0) {
         tCounter.classList.remove('hidden');
         tCounter.classList.add('inline-flex');
@@ -1934,7 +2638,7 @@
         if (activeMainTab === 'thoughts') switchMainTab('decoder');
       }
 
-      if (foundVouchers.length > 0 || foundThoughts.length > 0) {
+      if (foundVouchers.length > 0 || foundChests.length > 0 || foundThoughts.length > 0) {
         wrap.classList.remove('hidden');
         wrap.classList.add('flex');
       } else {
@@ -1945,6 +2649,7 @@
       switchMainTab(activeMainTab);
       renderForestGrid();
       renderVouchersGrid(foundVouchers);
+      renderChestsGrid(foundChests);
       renderThoughtsGrid(foundThoughts);
     }
 
@@ -1967,16 +2672,18 @@
           `;
           btn.addEventListener('click', () => isRead ? openMessageModal(item) : openThoughtPrompt(item));
         } else if (item.typ !== 'bedenken' && discoveredNrs.has(item.nr)) {
-          btn.className = item.typ === 'gutschein'
-            ? 'aspect-square rounded-xl p-1 flex flex-col items-center justify-center bg-gradient-to-br from-champagne-400/30 to-spruce-900 border border-champagne-300/75 hover:scale-105 transition cursor-pointer'
-            : 'aspect-square rounded-xl p-1 flex flex-col items-center justify-center bg-spruce-800/90 border border-champagne-400/40 hover:scale-105 transition cursor-pointer';
-          btn.innerHTML = `
-            <span class="text-base leading-none">${item.typ === 'gutschein' ? '🎁' : '🎄'}</span>
-            <span class="text-[11px] font-medium text-champagne-100 mt-1">${item.nr}</span>
-          `;
+          if (item.typ === 'gutschein') {
+            btn.className = 'aspect-square rounded-xl p-1 flex flex-col items-center justify-center bg-gradient-to-br from-champagne-400/30 to-spruce-900 border border-champagne-300/75 hover:scale-105 transition cursor-pointer';
+            btn.innerHTML = `<span class="text-base leading-none">🎁</span><span class="text-[11px] font-medium text-champagne-100 mt-1">${item.nr}</span>`;
+          } else if (item.typ === 'truhe') {
+            btn.className = 'aspect-square rounded-xl p-1 flex flex-col items-center justify-center bg-gradient-to-br from-amber-500/30 to-spruce-900 border border-amber-300/75 hover:scale-105 transition cursor-pointer';
+            btn.innerHTML = `<span class="text-base leading-none">🔐</span><span class="text-[11px] font-medium text-amber-100 mt-1">${item.nr}</span>`;
+          } else {
+            btn.className = 'aspect-square rounded-xl p-1 flex flex-col items-center justify-center bg-spruce-800/90 border border-champagne-400/40 hover:scale-105 transition cursor-pointer';
+            btn.innerHTML = `<span class="text-base leading-none">🎄</span><span class="text-[11px] font-medium text-champagne-100 mt-1">${item.nr}</span>`;
+          }
           btn.addEventListener('click', () => openMessageModal(item));
         } else {
-          // Komplett neutral für unentdeckte Bäume — keinerlei Spoiler!
           btn.className = 'aspect-square rounded-xl flex flex-col items-center justify-center bg-spruce-950/55 border border-champagne-400/10 text-cream/30 cursor-default';
           btn.innerHTML = `<span class="text-xs font-medium">${item.nr}</span>`;
         }
@@ -1988,13 +2695,18 @@
       const grid = document.getElementById('vouchersGrid');
       grid.innerHTML = '';
       foundVouchers.forEach(item => {
+        const isWare = item.gutscheinArt === 'ware';
+        const tag = isWare
+          ? `Warengutschein${item.gutscheinWert ? ' · ' + item.gutscheinWert : ''}`
+          : 'Privater Gutschein';
         const card = document.createElement('div');
         card.className = 'p-4 rounded-2xl bg-gradient-to-br from-champagne-400/14 to-spruce-900/90 border border-champagne-300/45 flex items-center gap-4';
         card.innerHTML = `
           <div class="w-14 h-16 shrink-0">${createTreeSVG(item.spitzeTyp, item.spitzeFarbe, item.korpusFarbe, item.fussFarbe, "", true)}</div>
           <div class="flex-1 min-w-0">
-            <p class="font-serif text-xl font-semibold text-champagne-100 truncate">${item.gutscheinTitel}</p>
-            <p class="text-xs text-cream/70 mt-0.5 line-clamp-2">${item.gutscheinBeschreibung}</p>
+            <span class="inline-block text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full ${isWare ? 'bg-champagne-400/20 text-champagne-200' : 'bg-emerald-900/70 text-emerald-200'} mb-1">${escapeHtml(tag)}</span>
+            <p class="font-serif text-xl font-semibold text-champagne-100 truncate">${escapeHtml(item.gutscheinTitel || 'Gutschein')}</p>
+            <p class="text-xs text-cream/70 mt-0.5 line-clamp-2">${escapeHtml(item.gutscheinBeschreibung || '')}</p>
             <div class="flex gap-2 mt-3">
               <button type="button" class="px-3 py-1.5 rounded-lg bg-champagne-300 text-spruce-950 font-semibold text-xs hover:brightness-105 cursor-pointer dl-btn">PDF laden</button>
               <button type="button" class="px-3 py-1.5 rounded-lg border border-champagne-400/30 text-champagne-200 text-xs hover:bg-champagne-400/15 cursor-pointer open-btn">Ansehen</button>
@@ -2003,6 +2715,29 @@
         `;
         card.querySelector('.dl-btn').addEventListener('click', () => downloadVoucherPDF(item));
         card.querySelector('.open-btn').addEventListener('click', () => openMessageModal(item));
+        grid.appendChild(card);
+      });
+    }
+
+    function renderChestsGrid(foundChests) {
+      const grid = document.getElementById('chestsGrid');
+      grid.innerHTML = '';
+      foundChests.forEach(item => {
+        const digits = String(item.schlossCode || '0000').padEnd(4, '0').slice(0, 4).split('');
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'text-left p-4 rounded-2xl bg-gradient-to-br from-amber-500/18 to-spruce-900/95 border border-amber-300/45 hover:border-amber-200 transition cursor-pointer flex items-center justify-between gap-4';
+        card.innerHTML = `
+          <div class="min-w-0">
+            <span class="inline-block text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 mb-1">Baum Nr. ${item.nr}</span>
+            <p class="font-serif text-2xl font-semibold text-cream">Truhe #${escapeHtml(item.truheNr || 1)}</p>
+            <p class="text-xs text-cream/65 mt-0.5">Antippen für Nachricht</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${digits.map(d => `<span class="w-9 h-11 rounded-lg bg-spruce-950 border border-amber-300/55 flex items-center justify-center font-mono text-xl font-bold text-amber-200">${escapeHtml(d)}</span>`).join('')}
+          </div>
+        `;
+        card.addEventListener('click', () => openMessageModal(item));
         grid.appendChild(card);
       });
     }
@@ -2020,7 +2755,7 @@
         card.innerHTML = `
           <div class="w-11 h-11 rounded-xl bg-spruce-950/75 flex items-center justify-center text-xl shrink-0">${isRead ? '💬' : '✉️'}</div>
           <div class="flex-1 min-w-0">
-            <p class="font-serif text-xl font-semibold text-cream truncate">${isRead ? item.titel : `Versiegelter Gedanke (Baum Nr. ${item.nr})`}</p>
+            <p class="font-serif text-xl font-semibold text-cream truncate">${isRead ? escapeHtml(item.titel) : `Versiegelter Gedanke (Baum Nr. ${item.nr})`}</p>
             <p class="text-xs ${isRead ? 'text-rose-200/80' : 'text-champagne-200/75'} mt-0.5">
               ${isRead ? 'Gelesen — jederzeit wieder öffnen' : 'Versiegelt — öffnen, sobald es für dich passt'}
             </p>
@@ -2085,7 +2820,6 @@
       ctx.clearRect(0, 0, w, h);
       const start = performance.now();
 
-      // 1. 3D-Doppeltürchen
       if (anim.id === 'door') {
         doorStage.classList.remove('hidden');
         doorStage.classList.add('flex');
@@ -2137,7 +2871,6 @@
         c.restore();
       }
 
-      // 2. Herz-Animation
       if (anim.id === 'hearts') {
         const pts = Array.from({ length: 58 }, () => ({
           x: w / 2, y: h / 2,
@@ -2162,9 +2895,7 @@
           else skipCurrentAnimation();
         }
         activeAnimRaf = requestAnimationFrame(runHearts);
-      }
-      // 3. Kosmos-Flug
-      else if (anim.id === 'cosmos') {
+      } else if (anim.id === 'cosmos') {
         const stars = Array.from({ length: 200 }, () => ({
           x: (Math.random() - 0.5) * w * 1.8,
           y: (Math.random() - 0.5) * h * 1.8,
@@ -2190,9 +2921,7 @@
           else skipCurrentAnimation();
         }
         activeAnimRaf = requestAnimationFrame(runCosmos);
-      }
-      // 4. Schneekugel
-      else if (anim.id === 'globe') {
+      } else if (anim.id === 'globe') {
         const pts = Array.from({ length: 115 }, () => ({
           a: Math.random() * Math.PI * 2,
           r: Math.random() * Math.min(w, h) * 0.27,
@@ -2221,9 +2950,7 @@
           else skipCurrentAnimation();
         }
         activeAnimRaf = requestAnimationFrame(runGlobe);
-      }
-      // 5. Nordlichter & Sternschnuppen
-      else if (anim.id === 'aurora') {
+      } else if (anim.id === 'aurora') {
         const meteors = Array.from({ length: 5 }, (_, i) => ({ x: Math.random() * w * 0.78, y: Math.random() * h * 0.4, d: i * 0.14 }));
         function runAurora(now) {
           const p = Math.min((now - start) / anim.duration, 1);
@@ -2254,9 +2981,7 @@
           else skipCurrentAnimation();
         }
         activeAnimRaf = requestAnimationFrame(runAurora);
-      }
-      // 6. Elegantes Geschenkband
-      else {
+      } else {
         const conf = Array.from({ length: 72 }, () => ({
           x: w / 2, y: h / 2,
           vx: (Math.random() - 0.5) * 12,
@@ -2303,27 +3028,52 @@
     }
 
     function downloadVoucherPDF(entry) {
-      if (EIGENE_PDF_DATEIEN_NUTZEN && entry.pdfPfad) {
+      const gNr = entry.gutscheinNr || entry.nr;
+      const uploaded = uploadedPdfMap[String(entry.nr)];
+
+      // 1. Direkt im Editor hochgeladene (oder in index.html eingebettete) Original-PDF herunterladen
+      if (uploaded && uploaded.base64) {
+        const bytes = base64ToUint8(uploaded.base64);
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = uploaded.name || `Gutschein_Laura_${String(gNr).padStart(2, '0')}_${entry.code}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return;
+      }
+
+      // 2. Alternativ PDF-Datei vom Webserver (gutscheine/gutschein_XX.pdf)
+      if (useOwnPdfFiles && entry.pdfPfad) {
         const a = document.createElement('a');
         a.href = entry.pdfPfad;
-        a.download = `Gutschein_Laura_${String(entry.gutscheinNr).padStart(2, '0')}_${entry.code}.pdf`;
+        a.download = `Gutschein_Laura_${String(gNr).padStart(2, '0')}_${entry.code}.pdf`;
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         return;
       }
 
+      // 3. Fallback: Eingebauter JS-PDF-Generator
       const title = pdfEscape(entry.gutscheinTitel || 'Gutschein');
       const desc  = pdfEscape(entry.gutscheinBeschreibung || 'Jederzeit einloesbar.');
+      const kindLabel = entry.gutscheinArt === 'ware'
+        ? `WARENGUTSCHEIN${entry.gutscheinWert ? '  -  WERT: ' + entry.gutscheinWert.replace('€', 'EUR') : ''}`
+        : 'PRIVATER GUTSCHEIN';
+      const kindEsc = pdfEscape(kindLabel);
       const meta  = pdfEscape(`Baum Nr. ${entry.nr}   |   Code: ${entry.code}`);
 
       const stream = [
         "0.043 0.090 0.075 rg 0 0 595 420 re f",
         "0.85 0.71 0.45 RG 2.5 w 24 24 547 372 re S",
         "0.85 0.71 0.45 RG 0.8 w 34 34 527 352 re S",
-        "BT /F1 10 Tf 0.91 0.79 0.57 rg 182 338 Td (F\\334R LAURA  -  100 WEIHNACHTSB\\304UME) Tj ET",
-        "BT /F2 34 Tf 0.96 0.95 0.92 rg 194 282 Td (GUTSCHEIN) Tj ET",
-        "0.85 0.71 0.45 RG 1 w 150 260 m 445 260 l S",
-        `BT /F2 21 Tf 0.91 0.79 0.57 rg 82 214 Td (${title}) Tj ET`,
-        `BT /F1 11 Tf 0.92 0.91 0.88 rg 82 178 Td (${desc}) Tj ET`,
+        "BT /F1 10 Tf 0.91 0.79 0.57 rg 182 346 Td (F\\334R LAURA  -  100 WEIHNACHTSB\\304UME) Tj ET",
+        `BT /F1 10 Tf 0.80 0.84 0.80 rg 194 326 Td (${kindEsc}) Tj ET`,
+        "BT /F2 34 Tf 0.96 0.95 0.92 rg 194 278 Td (GUTSCHEIN) Tj ET",
+        "0.85 0.71 0.45 RG 1 w 150 256 m 445 256 l S",
+        `BT /F2 21 Tf 0.91 0.79 0.57 rg 82 212 Td (${title}) Tj ET`,
+        `BT /F1 11 Tf 0.92 0.91 0.88 rg 82 176 Td (${desc}) Tj ET`,
         `BT /F1 10 Tf 0.76 0.78 0.75 rg 210 124 Td (${meta}) Tj ET`,
         "BT /F1 11 Tf 0.91 0.79 0.57 rg 168 82 Td (Einzul\\366sen jederzeit - ich freue mich drauf.) Tj ET",
         "BT /F1 10 Tf 0.68 0.72 0.70 rg 245 55 Td (Frohe Weihnachten!) Tj ET"
@@ -2352,7 +3102,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Gutschein_Laura_${String(entry.gutscheinNr).padStart(2, '0')}_${entry.code}.pdf`;
+      a.download = `Gutschein_Laura_${String(gNr).padStart(2, '0')}_${entry.code}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2546,7 +3296,7 @@
     })();
 
     /* ============================================================================
-       12. ADMIN-BEREICH (BENACHRICHTIGUNGEN, QR, 100 BÄUME, TEST & RESET)
+       12. ADMIN-BEREICH & BOTSCHAFTS-EDITOR
        ============================================================================ */
     function openAdminPinModal() {
       document.getElementById('adminPinInput').value = '';
@@ -2577,11 +3327,12 @@
         const loc = window.location.href;
         urlInp.value = (loc.startsWith('http://') || loc.startsWith('https://')) ? loc : 'https://fuer-laura.netlify.app';
       }
+      document.getElementById('cfgUseOwnPdf').checked = !!useOwnPdfFiles;
       populateAdminNotifyForm();
       renderLocalEventLog();
       updateAdminQr();
       renderAdminTreeTable();
-      switchAdminTab('notify');
+      switchAdminTab('list');
       document.getElementById('adminOverlay').classList.remove('hidden');
     }
 
@@ -2593,18 +3344,219 @@
       const inactive = 'py-2.5 px-3 rounded-xl font-medium text-xs sm:text-sm cursor-pointer bg-spruce-950/75 border border-champagne-400/20 text-cream/75';
       const active   = 'py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm cursor-pointer bg-champagne-300 text-spruce-950';
 
+      document.getElementById('adminTabListBtn').className   = tab === 'list'   ? active : inactive;
       document.getElementById('adminTabNotifyBtn').className = tab === 'notify' ? active : inactive;
       document.getElementById('adminTabQrBtn').className     = tab === 'qr'     ? active : inactive;
-      document.getElementById('adminTabListBtn').className   = tab === 'list'   ? active : inactive;
       document.getElementById('adminTabTestBtn').className   = tab === 'test'   ? active : inactive;
 
+      document.getElementById('adminPanelList').classList.toggle('hidden', tab !== 'list');
       document.getElementById('adminPanelNotify').classList.toggle('hidden', tab !== 'notify');
       document.getElementById('adminPanelQr').classList.toggle('hidden', tab !== 'qr');
-      document.getElementById('adminPanelList').classList.toggle('hidden', tab !== 'list');
       document.getElementById('adminPanelTest').classList.toggle('hidden', tab !== 'test');
     }
 
-    // Admin Tab 1: Benachrichtigungen
+    // Botschafts- & Baum-Editor Modal
+    function fillEditorColorSelects() {
+      const fill = (id, group) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = MERKMAL_KONFIG[group].map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      };
+      fill('edSpitzeTyp', 'spitzeTyp');
+      fill('edSpitzeFarbe', 'spitzeFarbe');
+      fill('edKorpusFarbe', 'korpusFarbe');
+      fill('edFussFarbe', 'fussFarbe');
+    }
+
+    function openTreeEditor(nr) {
+      const item = BAUM_DATEN.find(b => b.nr === nr);
+      if (!item) return;
+      currentEditorNr = nr;
+
+      fillEditorColorSelects();
+
+      document.getElementById('edTitleBadge').textContent = `Baum #${item.nr} bearbeiten`;
+      document.getElementById('edSavedPill').classList.add('hidden');
+      document.getElementById('edTyp').value = item.typ || 'normal';
+      document.getElementById('edCode').value = item.code || '';
+      document.getElementById('edTitel').value = item.titel || '';
+      document.getElementById('edText').value = item.text || '';
+      document.getElementById('edHinweis').value = item.hinweis || '';
+      document.getElementById('edGutscheinArt').value = item.gutscheinArt || 'privat';
+      document.getElementById('edGutscheinWert').value = item.gutscheinWert || '';
+      document.getElementById('edGutscheinCode').value = item.gutscheinCode || '';
+      document.getElementById('edGutscheinTitel').value = item.gutscheinTitel || '';
+      document.getElementById('edGutscheinBeschreibung').value = item.gutscheinBeschreibung || '';
+      document.getElementById('edPdfPfad').value = item.pdfPfad || `gutscheine/gutschein_${String(item.gutscheinNr || item.nr).padStart(2, '0')}.pdf`;
+      document.getElementById('edBildPfad').value = item.bildPfad || '';
+      document.getElementById('edPdfFile').value = '';
+      document.getElementById('edTruheNr').value = String(item.truheNr || 1);
+      document.getElementById('edSchlossCode').value = item.schlossCode || '0000';
+
+      document.getElementById('edSpitzeTyp').value = item.spitzeTyp;
+      document.getElementById('edSpitzeFarbe').value = item.spitzeFarbe;
+      document.getElementById('edKorpusFarbe').value = item.korpusFarbe;
+      document.getElementById('edFussFarbe').value = item.fussFarbe;
+
+      document.getElementById('edPrevBtn').disabled = nr <= 1;
+      document.getElementById('edPrevBtn').classList.toggle('opacity-40', nr <= 1);
+      document.getElementById('edNextBtn').disabled = nr >= 100;
+      document.getElementById('edNextBtn').classList.toggle('opacity-40', nr >= 100);
+
+      checkEditorCodeDuplicate();
+      onEditorTypChange();
+      onEditorGutscheinArtChange();
+      refreshEditorPdfStatus(nr);
+      updateEditorPreview();
+
+      const m = document.getElementById('treeEditorModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeTreeEditor() {
+      currentEditorNr = null;
+      const m = document.getElementById('treeEditorModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function onEditorTypChange() {
+      const typ = document.getElementById('edTyp').value;
+      document.getElementById('edBedenkenFields').classList.toggle('hidden', typ !== 'bedenken');
+      document.getElementById('edGutscheinFields').classList.toggle('hidden', typ !== 'gutschein');
+      document.getElementById('edTruheFields').classList.toggle('hidden', typ !== 'truhe');
+    }
+
+    function onEditorGutscheinArtChange() {
+      const isWare = document.getElementById('edGutscheinArt').value === 'ware';
+      document.getElementById('edGutscheinWertWrap').classList.toggle('opacity-45', !isWare);
+    }
+
+    async function refreshEditorPdfStatus(nr) {
+      const statusEl = document.getElementById('edPdfFileStatus');
+      const removeBtn = document.getElementById('edPdfRemoveBtn');
+      const wrapEl = document.getElementById('edPdfMiniCanvasWrap');
+      const canvasEl = document.getElementById('edPdfMiniCanvas');
+      const rec = uploadedPdfMap[String(nr)];
+
+      if (rec && rec.base64) {
+        const kb = Math.max(1, Math.round((rec.size || rec.base64.length * 0.75) / 1024));
+        statusEl.textContent = `✓ Hinterlegte PDF: ${rec.name || 'gutschein.pdf'} (${kb} KB) — Seite 1 wird Laura automatisch als Bild angezeigt.`;
+        statusEl.className = 'text-[11px] text-emerald-300';
+        removeBtn.classList.remove('hidden');
+        try {
+          await renderPdfPageToCanvas(canvasEl, { data: base64ToUint8(rec.base64) });
+          wrapEl.classList.remove('hidden');
+        } catch (e) {
+          wrapEl.classList.add('hidden');
+        }
+      } else {
+        statusEl.textContent = 'Noch keine PDF hochgeladen (wird beim Speichern direkt in die index.html eingebettet).';
+        statusEl.className = 'text-[11px] text-cream/65';
+        removeBtn.classList.add('hidden');
+        wrapEl.classList.add('hidden');
+      }
+    }
+
+    async function handleEditorPdfUpload(input) {
+      const file = input.files && input.files[0];
+      if (!file || !currentEditorNr) return;
+      const statusEl = document.getElementById('edPdfFileStatus');
+      statusEl.textContent = 'PDF wird verarbeitet …';
+      statusEl.className = 'text-[11px] text-champagne-200';
+      try {
+        const buf = await file.arrayBuffer();
+        const b64 = uint8ToBase64(new Uint8Array(buf));
+        const record = { name: file.name, size: file.size, base64: b64 };
+        uploadedPdfMap[String(currentEditorNr)] = record;
+        await savePdfToDb(currentEditorNr, record);
+        await refreshEditorPdfStatus(currentEditorNr);
+        renderAdminTreeTable();
+      } catch (err) {
+        statusEl.textContent = 'Fehler beim Einlesen der PDF-Datei.';
+        statusEl.className = 'text-[11px] text-rose-300';
+      }
+    }
+
+    async function removeEditorPdf() {
+      if (!currentEditorNr) return;
+      delete uploadedPdfMap[String(currentEditorNr)];
+      await deletePdfFromDb(currentEditorNr);
+      document.getElementById('edPdfFile').value = '';
+      await refreshEditorPdfStatus(currentEditorNr);
+      renderAdminTreeTable();
+    }
+
+    function updateEditorPreview() {
+      const st = document.getElementById('edSpitzeTyp').value;
+      const sf = document.getElementById('edSpitzeFarbe').value;
+      const kf = document.getElementById('edKorpusFarbe').value;
+      const ff = document.getElementById('edFussFarbe').value;
+      document.getElementById('edTreePreview').innerHTML = createTreeSVG(st, sf, kf, ff, currentEditorNr || '', false);
+    }
+
+    function checkEditorCodeDuplicate() {
+      const inp = document.getElementById('edCode');
+      const cleaned = inp.value.replace(/\s+/g, '').toUpperCase().slice(0, 4);
+      inp.value = cleaned;
+      const dup = BAUM_DATEN.some(b => b.nr !== currentEditorNr && b.code === cleaned);
+      document.getElementById('edCodeWarn').classList.toggle('hidden', !dup);
+    }
+    document.getElementById('edCode').addEventListener('input', checkEditorCodeDuplicate);
+
+    function saveTreeEditor(action) {
+      const item = BAUM_DATEN.find(b => b.nr === currentEditorNr);
+      if (!item) return;
+
+      const rawCode = document.getElementById('edCode').value.replace(/\s+/g, '').toUpperCase().slice(0, 4);
+      if (rawCode.length === 4) {
+        item.code = rawCode;
+      }
+      item.typ = document.getElementById('edTyp').value;
+      item.titel = document.getElementById('edTitel').value.trim() || `Baum Nr. ${item.nr}`;
+      item.text = document.getElementById('edText').value;
+
+      if (item.typ === 'bedenken') {
+        item.hinweis = document.getElementById('edHinweis').value.trim() || 'Hier habe ich dir einen persönlichen Gedanken aufgeschrieben.';
+      }
+      if (item.typ === 'gutschein') {
+        if (!item.gutscheinNr) {
+          const maxNr = BAUM_DATEN.reduce((m, b) => Math.max(m, b.gutscheinNr || 0), 0);
+          item.gutscheinNr = maxNr + 1;
+        }
+        item.gutscheinArt = document.getElementById('edGutscheinArt').value;
+        item.gutscheinWert = item.gutscheinArt === 'ware' ? document.getElementById('edGutscheinWert').value.trim() : '';
+        item.gutscheinCode = document.getElementById('edGutscheinCode').value.trim();
+        item.gutscheinTitel = document.getElementById('edGutscheinTitel').value.trim() || 'Gutschein';
+        item.gutscheinBeschreibung = document.getElementById('edGutscheinBeschreibung').value.trim();
+        item.pdfPfad = document.getElementById('edPdfPfad').value.trim() || `gutscheine/gutschein_${String(item.gutscheinNr).padStart(2, '0')}.pdf`;
+        item.bildPfad = document.getElementById('edBildPfad').value.trim();
+      }
+      if (item.typ === 'truhe') {
+        item.truheNr = parseInt(document.getElementById('edTruheNr').value, 10) || 1;
+        const cleanDigits = document.getElementById('edSchlossCode').value.replace(/\D/g, '').slice(0, 4);
+        item.schlossCode = cleanDigits.length === 4 ? cleanDigits : cleanDigits.padEnd(4, '0');
+      }
+
+      item.spitzeTyp = document.getElementById('edSpitzeTyp').value;
+      item.spitzeFarbe = document.getElementById('edSpitzeFarbe').value;
+      item.korpusFarbe = document.getElementById('edKorpusFarbe').value;
+      item.fussFarbe = document.getElementById('edFussFarbe').value;
+
+      saveCustomTreeConfig();
+      renderAdminTreeTable();
+      refreshAllViews();
+
+      if (action === 'prev' && item.nr > 1) {
+        openTreeEditor(item.nr - 1);
+      } else if (action === 'next' && item.nr < 100) {
+        openTreeEditor(item.nr + 1);
+      } else {
+        closeTreeEditor();
+      }
+    }
+
+    // Admin Tab 2: Benachrichtigungen
     function populateAdminNotifyForm() {
       document.getElementById('cfgAktiv').checked = !!activeNotifyConfig.aktiv;
       document.getElementById('cfgNtfyTopic').value = activeNotifyConfig.ntfyTopic || '';
@@ -2645,8 +3597,8 @@
       } else {
         box.innerHTML = results.map(r => `
           <div class="flex items-center justify-between gap-2 ${r.ok ? 'text-emerald-300' : 'text-rose-300'}">
-            <span><strong>${r.ok ? '✓' : '✕'} ${r.kanal}</strong></span>
-            <span>${r.detail}</span>
+            <span><strong>${r.ok ? '✓' : '✕'} ${escapeHtml(r.kanal)}</strong></span>
+            <span>${escapeHtml(r.detail)}</span>
           </div>
         `).join('');
       }
@@ -2660,11 +3612,11 @@
       const snippet = `const BENACHRICHTIGUNG_CONFIG = ${JSON.stringify(activeNotifyConfig, null, 2)};`;
       copyTextFallback(snippet);
       const btn = document.getElementById('copyNotifyCfgBtn');
-      btn.textContent = '✓ BENACHRICHTIGUNG_CONFIG kopiert';
-      setTimeout(() => { btn.textContent = 'Fertige BENACHRICHTIGUNG_CONFIG kopieren'; }, 2200);
+      btn.textContent = '✓ Kopiert';
+      setTimeout(() => { btn.textContent = 'Config-Block kopieren'; }, 2200);
     }
 
-    // Admin Tab 2: QR & Einladungskarte
+    // Admin Tab 3: QR & Einladungskarte
     function updateAdminQr() {
       const url = document.getElementById('qrUrlInput').value.trim() || 'https://fuer-laura.netlify.app';
       QR.drawToCanvas(document.getElementById('qrCanvas'), url);
@@ -2681,7 +3633,7 @@
 
     function printQrInvitationCard() {
       const qrDataUrl = document.getElementById('qrCanvas').toDataURL('image/png');
-      const url = document.getElementById('qrUrlInput').value.trim();
+      const url = escapeHtml(document.getElementById('qrUrlInput').value.trim());
       document.getElementById('printStage').innerHTML = `
         <div class="print-invite">
           <p style="font-family:Inter,Arial,sans-serif;font-size:10pt;letter-spacing:0.25em;text-transform:uppercase;color:#8f6620;margin:0 0 8px 0;">
@@ -2710,7 +3662,7 @@
       window.print();
     }
 
-    // Admin Tab 3: Alle 100 Bäume & Druckliste
+    // Admin Tab 1: Tabelle aller 100 Bäume & Druckliste
     function renderAdminTreeTable() {
       const filter = document.getElementById('adminListFilter').value;
       const q = document.getElementById('adminListSearch').value.trim().toLowerCase();
@@ -2724,15 +3676,44 @@
 
       BAUM_DATEN.forEach(b => {
         if (filter !== 'all' && b.typ !== filter) return;
-        if (q && !String(b.nr).includes(q) && !b.code.toLowerCase().includes(q)) return;
+        const searchable = `${b.nr} ${b.code} ${b.titel || ''} ${b.text || ''} ${b.gutscheinTitel || ''} ${b.gutscheinWert || ''} ${b.schlossCode || ''} #${b.truheNr || ''}`.toLowerCase();
+        if (q && !searchable.includes(q)) return;
 
         const tr = document.createElement('tr');
-        const typLabel = b.typ === 'gutschein' ? `🎁 Gutschein #${b.gutscheinNr}` : (b.typ === 'bedenken' ? '💬 Gedanke' : '🎄 Botschaft');
+        let typLabel = '❤️ Botschaft';
+        if (b.typ === 'gutschein') {
+          const hasPdf = !!uploadedPdfMap[String(b.nr)];
+          const pdfTag = hasPdf ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-200 text-[10px]">PDF ✓</span>' : '';
+          typLabel = (b.gutscheinArt === 'ware'
+            ? `🎁 Ware (${escapeHtml(b.gutscheinWert || '€')})`
+            : '🎁 Privat') + pdfTag;
+        } else if (b.typ === 'truhe') {
+          typLabel = `🔐 Truhe #${b.truheNr || 1} (${escapeHtml(b.schlossCode || '----')})`;
+        } else if (b.typ === 'bedenken') {
+          typLabel = '💬 Sorge';
+        }
+
+        const previewTitle = b.typ === 'gutschein' && b.gutscheinTitel
+          ? `${b.gutscheinTitel}`
+          : (b.titel || '');
+        const previewSnippet = (b.text || '').slice(0, 58) + ((b.text || '').length > 58 ? '…' : '');
+
         tr.innerHTML = `
           <td class="p-1.5"><div class="w-8 h-9">${createTreeSVG(b.spitzeTyp, b.spitzeFarbe, b.korpusFarbe, b.fussFarbe, "", true)}</div></td>
           <td class="p-1.5 font-semibold text-champagne-200">#${b.nr}</td>
-          <td class="p-1.5 font-mono font-bold text-champagne-300">${b.code}</td>
+          <td class="p-1.5 font-mono font-bold text-champagne-300">${escapeHtml(b.code)}</td>
           <td class="p-1.5 whitespace-nowrap">${typLabel}</td>
+          <td class="p-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0 max-w-[180px]">
+                <p class="font-medium text-cream truncate">${escapeHtml(previewTitle)}</p>
+                <p class="text-[10px] text-cream/55 truncate">${escapeHtml(previewSnippet)}</p>
+              </div>
+              <button type="button" onclick="openTreeEditor(${b.nr})" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-champagne-400/18 border border-champagne-400/35 text-champagne-200 hover:bg-champagne-400/30 font-medium text-[11px] cursor-pointer">
+                ✏️ Text
+              </button>
+            </div>
+          </td>
           <td class="p-1.5">${makeSelect('spitzeTyp', b.spitzeTyp, b.nr)}</td>
           <td class="p-1.5">${makeSelect('spitzeFarbe', b.spitzeFarbe, b.nr)}</td>
           <td class="p-1.5">${makeSelect('korpusFarbe', b.korpusFarbe, b.nr)}</td>
@@ -2750,26 +3731,26 @@
       renderAdminTreeTable();
     }
 
-    function copyBaumDatenExport() {
-      const exportStr = "const BAUM_DATEN = " + JSON.stringify(BAUM_DATEN, null, 2) + ";";
-      copyTextFallback(exportStr);
-      const btn = document.getElementById('copyBaumDatenBtn');
-      btn.textContent = '✓ BAUM_DATEN kopiert';
-      setTimeout(() => { btn.textContent = 'BAUM_DATEN-Array kopieren'; }, 2200);
-    }
-
     function printAdminBuildList() {
       const rows = BAUM_DATEN.map(b => {
-        const typ = b.typ === 'gutschein' ? `Gutschein #${b.gutscheinNr}` : (b.typ === 'bedenken' ? 'Gedanke' : 'Botschaft');
+        let typ = 'Botschaft';
+        if (b.typ === 'gutschein') {
+          const art = b.gutscheinArt === 'ware' ? `Ware ${b.gutscheinWert || ''}` : 'Privat';
+          typ = `Gutschein (${escapeHtml(art.trim())}: ${escapeHtml(b.gutscheinTitel || '')})`;
+        } else if (b.typ === 'truhe') {
+          typ = `Truhe #${b.truheNr || 1} (Schloss: ${escapeHtml(b.schlossCode || '----')})`;
+        } else if (b.typ === 'bedenken') {
+          typ = 'Sorge';
+        }
         return `<tr>
           <td><strong>#${b.nr}</strong></td>
-          <td style="font-family:monospace;font-weight:700;">${b.code}</td>
+          <td style="font-family:monospace;font-weight:700;">${escapeHtml(b.code)}</td>
           <td>${typ}</td>
-          <td>${getLabel('spitzeTyp', b.spitzeTyp)}</td>
-          <td>${getLabel('spitzeFarbe', b.spitzeFarbe)}</td>
-          <td>${getLabel('korpusFarbe', b.korpusFarbe)}</td>
-          <td>${getLabel('fussFarbe', b.fussFarbe)}</td>
-          <td style="width:26%;"></td>
+          <td>${escapeHtml(getLabel('spitzeTyp', b.spitzeTyp))}</td>
+          <td>${escapeHtml(getLabel('spitzeFarbe', b.spitzeFarbe))}</td>
+          <td>${escapeHtml(getLabel('korpusFarbe', b.korpusFarbe))}</td>
+          <td>${escapeHtml(getLabel('fussFarbe', b.fussFarbe))}</td>
+          <td style="width:24%;"></td>
         </tr>`;
       }).join('');
 
@@ -2795,15 +3776,20 @@
     }
 
     function simulateSingle(type) {
+      const match = BAUM_DATEN.find(b => b.typ === type);
+      if (!match) return;
       if (type === 'normal') {
-        discoveredNrs.add(1);
-        showAdminTestMsg('✓ Simuliert: Baum Nr. 1 (Botschaft) wurde als entdeckt markiert.');
+        discoveredNrs.add(match.nr);
+        showAdminTestMsg(`✓ Simuliert: Baum Nr. ${match.nr} (Botschaft) wurde als entdeckt markiert.`);
       } else if (type === 'gutschein') {
-        discoveredNrs.add(7);
-        showAdminTestMsg('✓ Simuliert: Baum Nr. 7 (Gutschein) wurde entdeckt — der Gutschein-Zähler und Tab sind jetzt sichtbar.');
+        discoveredNrs.add(match.nr);
+        showAdminTestMsg(`✓ Simuliert: Baum Nr. ${match.nr} (Gutschein) wurde entdeckt — der Gutschein-Zähler und Tab sind jetzt sichtbar.`);
+      } else if (type === 'truhe') {
+        discoveredNrs.add(match.nr);
+        showAdminTestMsg(`✓ Simuliert: Baum Nr. ${match.nr} (Truhe #${match.truheNr} · ${match.schlossCode}) wurde entdeckt — Zähler und Tab „Truhen-Codes“ sind jetzt sichtbar.`);
       } else if (type === 'bedenken') {
-        thoughtStatusByNr[12] = 'wartend';
-        showAdminTestMsg('✓ Simuliert: Baum Nr. 12 (Ehrlicher Gedanke) wurde versiegelt hinzugefügt — Zähler und Tab sind jetzt sichtbar.');
+        thoughtStatusByNr[match.nr] = 'wartend';
+        showAdminTestMsg(`✓ Simuliert: Baum Nr. ${match.nr} (Sorgenfeld) wurde versiegelt hinzugefügt — Zähler und Tab sind jetzt sichtbar.`);
       }
       saveProgress();
       refreshAllViews();
@@ -2819,9 +3805,14 @@
 
     function resetCustomTreeConfig() {
       localStorage.removeItem(LS_CUSTOM_CFG);
-      loadAllData();
-      renderAdminTreeTable();
-      showAdminTestMsg('✓ Alle 100 Baum-Merkmale wurden auf die Standard-Kombinationen zurückgesetzt.');
+      localStorage.removeItem(LS_PDF_MODE);
+      clearPdfDb().then(() => {
+        loadAllData();
+        document.getElementById('cfgUseOwnPdf').checked = !!useOwnPdfFiles;
+        renderAdminTreeTable();
+        refreshAllViews();
+        showAdminTestMsg('✓ Lokale Bearbeitungen & hochgeladene PDFs wurden auf den Stand der HTML-Datei zurückgesetzt.');
+      });
     }
 
     /* ============================================================================
@@ -2835,7 +3826,6 @@
       window.addEventListener('resize', resize);
       resize();
 
-      // Sehr ruhig und dezent gehalten
       const flakes = Array.from({ length: 38 }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
@@ -2864,6 +3854,7 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      captureInitialHtmlTemplate();
       loadAllData();
       updateDecoderUI();
       refreshAllViews();
