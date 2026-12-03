@@ -49,17 +49,26 @@
     return res.json();
   }
 
-  // --- ZUVERLÄSSIGER VERSAND AN DIE NTFY-APP ---
+  // --- ZUVERLÄSSIGER VERSAND AN DIE NTFY-APP (AUCH VON LAURAS HANDY) ---
 
-  function readCurrentNotifyConfig() {
-    const base = (typeof activeNotifyConfig === 'object' && activeNotifyConfig)
-      ? { ...activeNotifyConfig }
-      : { aktiv: false, ntfyTopic: '' };
-    const chk = document.getElementById('cfgAktiv');
-    const inp = document.getElementById('cfgNtfyTopic');
-    if (chk) base.aktiv = !!chk.checked;
-    if (inp) base.ntfyTopic = String(inp.value || '').trim();
-    return base;
+  function getEffectiveNotifyConfig() {
+    let cfg = { aktiv: false, ntfyTopic: '' };
+    try {
+      const stored = JSON.parse(localStorage.getItem('laura100_v1_notify_cfg') || 'null');
+      if (stored && typeof stored === 'object') cfg = { ...cfg, ...stored };
+    } catch (e) {}
+    if (typeof activeNotifyConfig === 'object' && activeNotifyConfig) {
+      cfg = { ...cfg, ...activeNotifyConfig };
+    }
+    // Formularfelder NUR auslesen, wenn das Admin-Fenster gerade wirklich geöffnet ist
+    const adminOverlay = document.getElementById('adminOverlay');
+    if (adminOverlay && !adminOverlay.classList.contains('hidden')) {
+      const chk = document.getElementById('cfgAktiv');
+      const inp = document.getElementById('cfgNtfyTopic');
+      if (chk) cfg.aktiv = !!chk.checked;
+      if (inp && inp.value.trim()) cfg.ntfyTopic = inp.value.trim();
+    }
+    return cfg;
   }
 
   async function postToNtfyApp(topicRaw, titleAscii, messageBody) {
@@ -67,9 +76,10 @@
     if (!topic) throw new Error('Kein ntfy-Topic eingetragen');
     const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
       method: 'POST',
+      keepalive: true,
       headers: {
         'Title': titleAscii,
-        'Priority': 'default',
+        'Priority': 'high',
         'Tags': 'christmas_tree'
       },
       body: messageBody
@@ -78,20 +88,35 @@
     return true;
   }
 
-  function sendTreePushToApp(nr) {
+  async function sendTreePushToApp(nr) {
     try {
-      const cfg = readCurrentNotifyConfig();
+      let cfg = getEffectiveNotifyConfig();
+
+      // Falls Lauras Handy das Topic noch nicht lokal hat, direkt live aus Firebase holen
+      if ((!cfg.aktiv || !cfg.ntfyTopic) && isConfigured()) {
+        const remoteCfg = await fbRequest('notifyConfig', 'GET').catch(() => null);
+        if (remoteCfg && typeof remoteCfg === 'object') {
+          cfg = { ...cfg, ...remoteCfg };
+          if (typeof activeNotifyConfig === 'object' && activeNotifyConfig) {
+            Object.assign(activeNotifyConfig, cfg);
+          }
+          try { localStorage.setItem('laura100_v1_notify_cfg', JSON.stringify(cfg)); } catch (e) {}
+        }
+      }
+
       if (!cfg.aktiv || !cfg.ntfyTopic) return;
+
       const entry = (typeof BAUM_DATEN !== 'undefined' && Array.isArray(BAUM_DATEN))
         ? BAUM_DATEN.find(b => b && Number(b.nr) === nr)
         : null;
       const titel = entry && entry.titel ? entry.titel : '';
       const total = sanitizeDiscoveredSet(discoveredNrs).size;
-      postToNtfyApp(
+
+      await postToNtfyApp(
         cfg.ntfyTopic,
         `Laura: Baum #${nr} (${total}/100)`,
         `🎄 Laura hat Baum #${nr}${titel ? ' („' + titel + '“)' : ''} eingelöst! Stand: ${total} / 100`
-      ).catch(() => {});
+      );
     } catch (e) {}
   }
 
@@ -367,7 +392,9 @@
     const count = (typeof discoveredNrs !== 'undefined' && discoveredNrs) ? sanitizeDiscoveredSet(discoveredNrs).size : 0;
     const dot = lastSyncOk === true ? '🟢' : (lastSyncOk === false ? '🔴' : '⚪');
     const dailyPart = MAX_PER_DAY > 0 ? ` · Heute: ${getTodayCount()} / ${MAX_PER_DAY}` : '';
-    el.textContent = `${dot} Firebase: ${lastSyncText} · Entdeckt: ${count} / 100${dailyPart}`;
+    const cfg = getEffectiveNotifyConfig();
+    const pushPart = (cfg.aktiv && cfg.ntfyTopic) ? ' · Push: 🟢' : ' · Push: ⚪';
+    el.textContent = `${dot} Firebase: ${lastSyncText} · Entdeckt: ${count} / 100${dailyPart}${pushPart}`;
   }
 
   function injectAdminSyncBar() {
@@ -474,14 +501,16 @@
 
     document.getElementById('fbPushAllBtn').addEventListener('click', async () => {
       dedupeBaumDaten();
-      const cfg = readCurrentNotifyConfig();
-      if (typeof activeNotifyConfig === 'object') Object.assign(activeNotifyConfig, cfg);
+      const cfg = getEffectiveNotifyConfig();
+      if (typeof activeNotifyConfig === 'object' && activeNotifyConfig) {
+        Object.assign(activeNotifyConfig, cfg);
+      }
       updateAdminSyncBar('Lade Texte hoch …', null);
       try {
         await Promise.all([
           fbRequest('trees', 'PUT', packTrees(BAUM_DATEN)),
           fbRequest('appearance', 'PUT', activeAppearance),
-          fbRequest('notifyConfig', 'PUT', activeNotifyConfig),
+          fbRequest('notifyConfig', 'PUT', cfg),
           fbRequest('adminPin', 'PUT', activeAdminPin)
         ]);
         updateAdminSyncBar(`Texte & Push-Config gespeichert (${nowTimeStr()})`, true);
@@ -533,11 +562,13 @@
       }
 
       if (data.notifyConfig && typeof data.notifyConfig === 'object') {
-        activeNotifyConfig = { ...activeNotifyConfig, ...data.notifyConfig };
-        try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(activeNotifyConfig)); } catch (e) {}
+        if (typeof activeNotifyConfig === 'object' && activeNotifyConfig) {
+          Object.assign(activeNotifyConfig, data.notifyConfig);
+        }
+        try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(data.notifyConfig)); } catch (e) {}
         if (typeof populateAdminNotifyForm === 'function') populateAdminNotifyForm();
       } else {
-        const localCfg = readCurrentNotifyConfig();
+        const localCfg = getEffectiveNotifyConfig();
         if (localCfg.aktiv && localCfg.ntfyTopic) {
           fbRequest('notifyConfig', 'PUT', localCfg).catch(() => {});
         }
@@ -812,26 +843,30 @@
     const origSaveNotify = window.saveAdminNotifyForm;
     window.saveAdminNotifyForm = function (...args) {
       const res = origSaveNotify.apply(this, args);
-      const cfg = readCurrentNotifyConfig();
-      if (typeof activeNotifyConfig === 'object') Object.assign(activeNotifyConfig, cfg);
-      try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(activeNotifyConfig)); } catch (e) {}
+      const cfg = getEffectiveNotifyConfig();
+      if (typeof activeNotifyConfig === 'object' && activeNotifyConfig) {
+        Object.assign(activeNotifyConfig, cfg);
+      }
+      try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(cfg)); } catch (e) {}
+      updateAdminSyncBar();
       if (isConfigured()) {
         clearTimeout(notifyTimer);
         notifyTimer = setTimeout(() => {
-          fbRequest('notifyConfig', 'PUT', activeNotifyConfig)
+          fbRequest('notifyConfig', 'PUT', cfg)
             .then(() => updateAdminSyncBar(`ntfy-Topic in Firebase gespeichert (${nowTimeStr()})`, true))
             .catch(() => {});
-        }, 400);
+        }, 300);
       }
       return res;
     };
   }
 
-  // Überschreibt den Test-Button so, dass ntfy.sh garantiert ohne Header-Fehler sendet & in Firebase speichert
   window.runTestNotification = async function () {
-    const cfg = readCurrentNotifyConfig();
-    if (typeof activeNotifyConfig === 'object') Object.assign(activeNotifyConfig, cfg);
-    try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(activeNotifyConfig)); } catch (e) {}
+    const cfg = getEffectiveNotifyConfig();
+    if (typeof activeNotifyConfig === 'object' && activeNotifyConfig) {
+      Object.assign(activeNotifyConfig, cfg);
+    }
+    try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(cfg)); } catch (e) {}
 
     const box = document.getElementById('notifyTestStatus');
     if (box) {
@@ -855,15 +890,15 @@
         '🎄 Test erfolgreich! Deine ntfy-App ist verbunden.'
       );
       if (isConfigured()) {
-        await fbRequest('notifyConfig', 'PUT', activeNotifyConfig);
+        await fbRequest('notifyConfig', 'PUT', cfg);
       }
       if (box) {
-        box.innerHTML = `<p class="text-emerald-300 font-semibold">✅ Push erfolgreich an Topic „${cfg.ntfyTopic}“ gesendet & für Lauras Handy in Firebase gespeichert!</p>`;
+        box.innerHTML = `<p class="text-emerald-300 font-semibold">✅ Push erfolgreich an „${cfg.ntfyTopic}“ gesendet & für Lauras Handy in Firebase gespeichert!</p>`;
       }
-      updateAdminSyncBar(`ntfy-Test erfolgreich (${nowTimeStr()})`, true);
+      updateAdminSyncBar(`ntfy-Topic gespeichert (${nowTimeStr()})`, true);
     } catch (e) {
       if (box) {
-        box.innerHTML = `<p class="text-rose-300">❌ Fehler beim Senden an ntfy.sh: ${e.message} (prüfe ob ein Adblocker ntfy.sh blockiert).</p>`;
+        box.innerHTML = `<p class="text-rose-300">❌ Fehler beim Senden an ntfy.sh: ${e.message}</p>`;
       }
     }
   };
