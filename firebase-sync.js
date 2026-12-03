@@ -1,4 +1,4 @@
-(function () {
+function () {
   /* KONFIGURATION */
   const FIREBASE_DB_URL = 'https://kalender-d6d2c-default-rtdb.europe-west1.firebasedatabase.app';
   const SECRET_PATH     = 'laura_geheim_7x9k2m';
