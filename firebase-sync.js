@@ -48,7 +48,6 @@
     return res.json();
   }
 
-  // Filtert strikt auf echte Ganzzahlen 1–100 (entfernt String-Duplikate wie "1" vs 1)
   function sanitizeDiscoveredSet(items) {
     const clean = new Set();
     if (!items) return clean;
@@ -59,6 +58,35 @@
       }
     });
     return clean;
+  }
+
+  // Entfernt doppelte Baum-Nummern (z. B. durch Testbäume in der HTML) aus BAUM_DATEN
+  function dedupeBaumDaten() {
+    if (typeof BAUM_DATEN === 'undefined' || !Array.isArray(BAUM_DATEN)) return;
+    const seen = new Set();
+    const unique = [];
+    BAUM_DATEN.forEach(b => {
+      if (!b || typeof b !== 'object') return;
+      const nr = Number(b.nr);
+      if (!Number.isInteger(nr) || nr < 1 || nr > 100 || seen.has(nr)) return;
+      seen.add(nr);
+      b.nr = nr;
+      unique.push(b);
+    });
+    if (unique.length !== BAUM_DATEN.length) {
+      BAUM_DATEN.length = 0;
+      unique.forEach(b => BAUM_DATEN.push(b));
+    }
+  }
+
+  function syncCounterDom() {
+    const cleanCount = (typeof discoveredNrs !== 'undefined' && discoveredNrs)
+      ? sanitizeDiscoveredSet(discoveredNrs).size
+      : 0;
+    const countEl = document.getElementById('treeCountText');
+    if (countEl) countEl.textContent = `${cleanCount} / 100 Bäume entdeckt`;
+    const barEl = document.getElementById('treeProgressBar');
+    if (barEl) barEl.style.width = `${Math.min(100, Math.max(0, cleanCount))}%`;
   }
 
   // --- TAGESLIMIT-HELFER ---
@@ -347,6 +375,7 @@
       try {
         await fbRequest('progress/discoveredMap', 'PATCH', patch);
         if (typeof refreshAllViews === 'function') refreshAllViews();
+        syncCounterDom();
         if (typeof renderAdminTreeTable === 'function') renderAdminTreeTable();
         updateAdminSyncBar(`${unique.length} Bäume nachgetragen (${nowTimeStr()})`, true);
       } catch (e) {
@@ -396,6 +425,7 @@
     });
 
     document.getElementById('fbPushAllBtn').addEventListener('click', async () => {
+      dedupeBaumDaten();
       updateAdminSyncBar('Lade Texte hoch …', null);
       try {
         await Promise.all([
@@ -415,6 +445,7 @@
   // --- LESEN & ECHTZEIT-SYNCHRONISATION ---
 
   async function syncFromFirebase(manual = false) {
+    dedupeBaumDaten();
     if (!isConfigured()) {
       updateAdminSyncBar('URL / geheimer Pfad fehlt', false);
       return;
@@ -425,6 +456,7 @@
       const data = await fbRequest('', 'GET');
 
       if (!data || typeof data !== 'object') {
+        syncCounterDom();
         updateLimitBanner();
         updateAdminSyncBar('Live verbunden (noch leer)', true);
         return;
@@ -432,7 +464,6 @@
 
       let uiChanged = manual;
 
-      // 1. Texte & Baum-Konfiguration
       if (data.trees && typeof data.trees === 'object') {
         const treeMap = unpackTrees(data.trees);
         BAUM_DATEN.forEach(b => {
@@ -444,20 +475,17 @@
         try { localStorage.setItem(LS_CUSTOM_CFG, JSON.stringify(treeMap)); } catch (e) {}
       }
 
-      // 2. Darstellung (Handschrift, Pergament-Text)
       if (data.appearance && typeof data.appearance === 'object') {
         activeAppearance = { ...activeAppearance, ...data.appearance };
         try { localStorage.setItem(LS_APPEARANCE, JSON.stringify(activeAppearance)); } catch (e) {}
         if (typeof applyAppearanceSettings === 'function') applyAppearanceSettings();
       }
 
-      // 3. Admin-PIN
       if (typeof data.adminPin === 'string' && data.adminPin.trim()) {
         activeAdminPin = data.adminPin.trim();
         try { localStorage.setItem(LS_ADMIN_PIN, activeAdminPin); } catch (e) {}
       }
 
-      // 4. Fortschritt bereinigen & zusammenführen
       const prog = (data.progress && typeof data.progress === 'object') ? data.progress : {};
       const remoteDiscSet = unpackDiscovered(prog);
       const remoteMapOnly = (prog.discoveredMap && typeof prog.discoveredMap === 'object') ? prog.discoveredMap : {};
@@ -475,7 +503,6 @@
         if (!remoteMapOnly['nr_' + nr]) missingRemoteDisc['nr_' + nr] = true;
       });
 
-      // Ungültige Keys in Firebase (z. B. nr_0 oder nr_null) direkt mit aufräumen
       Object.keys(remoteMapOnly).forEach(k => {
         const num = Number(k.startsWith('nr_') ? k.slice(3) : k);
         if (!Number.isInteger(num) || num < 1 || num > 100) {
@@ -503,7 +530,6 @@
         }
       }
 
-      // 5. Tageslimit-Zähler zusammenführen
       const remoteDailyAll = {};
       ['dailyRedemptions', 'dailyMap'].forEach(field => {
         if (prog[field] && typeof prog[field] === 'object') {
@@ -563,6 +589,7 @@
         }
       }
 
+      syncCounterDom();
       updateLimitBanner();
       updateAdminSyncBar(`Live verbunden (${nowTimeStr()})`, true);
     } catch (e) {
@@ -634,11 +661,22 @@
 
   // --- BESTEHENDE FUNKTIONEN AUS index.html EINKLINKEN ---
 
+  if (typeof window.refreshAllViews === 'function') {
+    const origRefresh = window.refreshAllViews;
+    window.refreshAllViews = function (...args) {
+      dedupeBaumDaten();
+      const res = origRefresh.apply(this, args);
+      syncCounterDom();
+      return res;
+    };
+  }
+
   if (typeof window.saveProgress === 'function') {
     const origSaveProgress = window.saveProgress;
     window.saveProgress = function (...args) {
       discoveredNrs = sanitizeDiscoveredSet(discoveredNrs);
       const res = origSaveProgress.apply(this, args);
+      syncCounterDom();
       if (!isResettingProgress) {
         const newlyAdded = [...discoveredNrs].filter(nr => !knownDiscovered.has(nr));
         const dailyPatch = {};
@@ -680,6 +718,7 @@
   if (typeof window.saveCustomTreeConfig === 'function') {
     const origSaveCustom = window.saveCustomTreeConfig;
     window.saveCustomTreeConfig = function (...args) {
+      dedupeBaumDaten();
       const res = origSaveCustom.apply(this, args);
       if (isConfigured() && Array.isArray(BAUM_DATEN) && BAUM_DATEN.length) {
         fbRequest('trees', 'PUT', packTrees(BAUM_DATEN))
@@ -731,6 +770,7 @@
         dailyMap = {};
         knownDiscovered = new Set();
         saveLocalDaily();
+        syncCounterDom();
         updateLimitBanner();
         if (isConfigured() && confirm('Soll der Fortschritt auch in Firebase komplett gelöscht werden?')) {
           fbRequest('progress', 'DELETE')
@@ -746,6 +786,7 @@
     const origResetCustom = window.resetCustomTreeConfig;
     window.resetCustomTreeConfig = function (...args) {
       const res = origResetCustom.apply(this, args);
+      dedupeBaumDaten();
       if (!localStorage.getItem(LS_CUSTOM_CFG) && isConfigured()) {
         if (confirm('Möchtest du auch die in Firebase gespeicherten Texte zurücksetzen?')) {
           fbRequest('trees', 'DELETE')
@@ -760,6 +801,7 @@
   if (typeof window.openAdminOverlay === 'function') {
     const origOpenAdmin = window.openAdminOverlay;
     window.openAdminOverlay = function (...args) {
+      dedupeBaumDaten();
       const res = origOpenAdmin.apply(this, args);
       injectAdminSyncBar();
       syncFromFirebase(false);
@@ -779,12 +821,14 @@
   }, 10000);
 
   function bootSync() {
+    dedupeBaumDaten();
     loadLocalDaily();
     if (typeof discoveredNrs !== 'undefined' && discoveredNrs) {
       discoveredNrs = sanitizeDiscoveredSet(discoveredNrs);
       knownDiscovered = new Set(discoveredNrs);
       try { localStorage.setItem(LS_DISCOVERED, JSON.stringify([...discoveredNrs])); } catch (e) {}
       if (typeof refreshAllViews === 'function') refreshAllViews();
+      syncCounterDom();
     }
     injectAdminSyncBar();
     updateLimitBanner();
