@@ -1,9 +1,8 @@
 /* ============================================================================
-   FIREBASE REALTIME SYNC + ECHTZEIT-ZÄHLER + TAGESLIMIT
+   FIREBASE REALTIME SYNC + ECHTZEIT-ZÄHLER + TAGESLIMIT + BEREINIGUNG
    Für „Für Laura — 100 Weihnachtsbäume“
    ============================================================================ */
 (function () {
-  // Konfiguration
   const FIREBASE_DB_URL = 'https://kalender-d6d2c-default-rtdb.europe-west1.firebasedatabase.app';
   const SECRET_PATH     = 'laura_geheim_7x9k2m';
   const MAX_PER_DAY     = 10; // 0 = Tageslimit deaktiviert
@@ -49,6 +48,19 @@
     return res.json();
   }
 
+  // Filtert strikt auf echte Ganzzahlen 1–100 (entfernt String-Duplikate wie "1" vs 1)
+  function sanitizeDiscoveredSet(items) {
+    const clean = new Set();
+    if (!items) return clean;
+    items.forEach(val => {
+      const num = Number(val);
+      if (Number.isInteger(num) && num >= 1 && num <= 100) {
+        clean.add(num);
+      }
+    });
+    return clean;
+  }
+
   // --- TAGESLIMIT-HELFER ---
 
   function getTodayKey() {
@@ -65,7 +77,7 @@
     if (Array.isArray(rawDay)) {
       rawDay.forEach(val => {
         const n = Number(val);
-        if (Number.isFinite(n) && n > 0) out['nr_' + n] = true;
+        if (Number.isInteger(n) && n >= 1 && n <= 100) out['nr_' + n] = true;
       });
     } else if (typeof rawDay === 'object') {
       Object.keys(rawDay).forEach(k => {
@@ -74,7 +86,7 @@
           out[k] = true;
         } else {
           const n = Number(rawDay[k]);
-          if (Number.isFinite(n) && n > 0) out['nr_' + n] = true;
+          if (Number.isInteger(n) && n >= 1 && n <= 100) out['nr_' + n] = true;
         }
       });
     }
@@ -127,7 +139,6 @@
   function shouldBlockCode(rawCode) {
     if (!isLimitReached()) return false;
     const entry = findTreeByCode(rawCode);
-    // Bereits entdeckte Bäume bleiben jederzeit frei ansehbar
     if (entry && typeof discoveredNrs !== 'undefined' && discoveredNrs.has(entry.nr)) {
       return false;
     }
@@ -234,7 +245,7 @@
     if (Array.isArray(progress.discovered)) {
       progress.discovered.forEach(n => {
         const num = Number(n);
-        if (Number.isFinite(num) && num >= 1 && num <= 100) set.add(num);
+        if (Number.isInteger(num) && num >= 1 && num <= 100) set.add(num);
       });
     }
     if (progress.discoveredMap && typeof progress.discoveredMap === 'object') {
@@ -242,7 +253,7 @@
         if (!progress.discoveredMap[k]) return;
         const clean = k.startsWith('nr_') ? k.slice(3) : k;
         const num = Number(clean);
-        if (Number.isFinite(num) && num >= 1 && num <= 100) set.add(num);
+        if (Number.isInteger(num) && num >= 1 && num <= 100) set.add(num);
       });
     }
     return set;
@@ -277,7 +288,7 @@
     if (typeof ok === 'boolean') lastSyncOk = ok;
     const el = document.getElementById('fbSyncStatusText');
     if (!el) return;
-    const count = (typeof discoveredNrs !== 'undefined' && discoveredNrs) ? discoveredNrs.size : 0;
+    const count = (typeof discoveredNrs !== 'undefined' && discoveredNrs) ? sanitizeDiscoveredSet(discoveredNrs).size : 0;
     const dot = lastSyncOk === true ? '🟢' : (lastSyncOk === false ? '🔴' : '⚪');
     const dailyPart = MAX_PER_DAY > 0 ? ` · Heute: ${getTodayCount()} / ${MAX_PER_DAY}` : '';
     el.textContent = `${dot} Firebase: ${lastSyncText} · Entdeckt: ${count} / 100${dailyPart}`;
@@ -322,9 +333,10 @@
     document.getElementById('fbAddTreesBtn').addEventListener('click', async () => {
       const input = prompt('Welche Baum-Nummern (1–100) sollen als entdeckt nachgetragen werden? Mit Komma trennen (z. B. 1, 7, 9, 10):');
       if (!input) return;
-      const parts = input.split(/[^0-9]+/).map(Number).filter(n => Number.isFinite(n) && n >= 1 && n <= 100);
+      const parts = input.split(/[^0-9]+/).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 100);
       const unique = [...new Set(parts)];
       if (!unique.length) return;
+      discoveredNrs = sanitizeDiscoveredSet(discoveredNrs);
       const patch = {};
       unique.forEach(nr => {
         discoveredNrs.add(nr);
@@ -445,21 +457,30 @@
         try { localStorage.setItem(LS_ADMIN_PIN, activeAdminPin); } catch (e) {}
       }
 
-      // 4. Fortschritt zusammenführen (atomar, überschreibt niemals fremde Funde)
+      // 4. Fortschritt bereinigen & zusammenführen
       const prog = (data.progress && typeof data.progress === 'object') ? data.progress : {};
       const remoteDiscSet = unpackDiscovered(prog);
       const remoteMapOnly = (prog.discoveredMap && typeof prog.discoveredMap === 'object') ? prog.discoveredMap : {};
       const remoteThoughts = unpackThoughts(prog.thoughts);
 
-      const prevCount = discoveredNrs.size;
-      const mergedDisc = new Set([...discoveredNrs, ...remoteDiscSet]);
+      const prevRawSize = discoveredNrs.size;
+      const cleanLocalDisc = sanitizeDiscoveredSet(discoveredNrs);
+      const mergedDisc = new Set([...cleanLocalDisc, ...remoteDiscSet]);
       const mergedThoughts = { ...remoteThoughts, ...thoughtStatusByNr };
 
-      if (mergedDisc.size !== prevCount) uiChanged = true;
+      if (mergedDisc.size !== prevRawSize) uiChanged = true;
 
       const missingRemoteDisc = {};
       mergedDisc.forEach(nr => {
         if (!remoteMapOnly['nr_' + nr]) missingRemoteDisc['nr_' + nr] = true;
+      });
+
+      // Ungültige Keys in Firebase (z. B. nr_0 oder nr_null) direkt mit aufräumen
+      Object.keys(remoteMapOnly).forEach(k => {
+        const num = Number(k.startsWith('nr_') ? k.slice(3) : k);
+        if (!Number.isInteger(num) || num < 1 || num > 100) {
+          fbRequest('progress/discoveredMap/' + k, 'DELETE').catch(() => {});
+        }
       });
 
       const missingRemoteThoughts = {};
@@ -474,7 +495,6 @@
       thoughtStatusByNr = mergedThoughts;
       knownDiscovered = new Set(discoveredNrs);
 
-      // Falls schon Bäume entdeckt wurden (z. B. nach Cookie-Löschung), Pergament automatisch ausblenden
       if (discoveredNrs.size > 0 && typeof LS_INTRO_SEEN !== 'undefined') {
         try { localStorage.setItem(LS_INTRO_SEEN, '1'); } catch (e) {}
         const introEl = document.getElementById('introParchmentOverlay');
@@ -550,7 +570,6 @@
     }
   }
 
-  // Echtzeit-Stream (SSE) direkt auf /progress.json
   function startLiveStream() {
     if (!isConfigured() || typeof EventSource === 'undefined') return;
     if (liveEventSource) {
@@ -618,6 +637,7 @@
   if (typeof window.saveProgress === 'function') {
     const origSaveProgress = window.saveProgress;
     window.saveProgress = function (...args) {
+      discoveredNrs = sanitizeDiscoveredSet(discoveredNrs);
       const res = origSaveProgress.apply(this, args);
       if (!isResettingProgress) {
         const newlyAdded = [...discoveredNrs].filter(nr => !knownDiscovered.has(nr));
@@ -754,7 +774,6 @@
     }
   });
 
-  // Fallback-Abfrage alle 10 Sekunden, falls ein Mobilfunknetz den Live-Stream kurz trennt
   setInterval(() => {
     if (!document.hidden) syncFromFirebase(false);
   }, 10000);
@@ -762,7 +781,10 @@
   function bootSync() {
     loadLocalDaily();
     if (typeof discoveredNrs !== 'undefined' && discoveredNrs) {
+      discoveredNrs = sanitizeDiscoveredSet(discoveredNrs);
       knownDiscovered = new Set(discoveredNrs);
+      try { localStorage.setItem(LS_DISCOVERED, JSON.stringify([...discoveredNrs])); } catch (e) {}
+      if (typeof refreshAllViews === 'function') refreshAllViews();
     }
     injectAdminSyncBar();
     updateLimitBanner();
