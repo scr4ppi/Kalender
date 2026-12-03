@@ -1,286 +1,480 @@
+/* ============================================================================
+   FIREBASE REALTIME SYNC + ECHTZEIT-ZÄHLER + TAGESLIMIT
+   Für „Für Laura — 100 Weihnachtsbäume“
+   ============================================================================ */
 (function () {
-  const FB_URL = 'https://kalender-d6d2c-default-rtdb.europe-west1.firebasedatabase.app';
-  const SECRET = 'laura_geheim_7x9k2m';
-  const MAX_DAY = 10;
+  // Konfiguration
+  const FIREBASE_DB_URL = 'https://kalender-d6d2c-default-rtdb.europe-west1.firebasedatabase.app';
+  const SECRET_PATH     = 'laura_geheim_7x9k2m';
+  const MAX_PER_DAY     = 10; // 0 = Tageslimit deaktiviert
 
-  const LS_DAILY = 'laura100_fb_daily_map_v2';
-  const LS_DAILY_RST = 'laura100_fb_daily_reset_at';
+  const LS_FB_DAILY          = 'laura100_fb_daily_map_v2';
+  const LS_FB_DAILY_RESET_AT = 'laura100_fb_daily_reset_at';
 
-  let resetting = false;
-  let appTimer = null;
-  let syncMsg = 'Verbinde …';
-  let syncOk = null;
+  let isResettingProgress = false;
+  let appearanceTimer = null;
+  let liveDebounceTimer = null;
+  let liveEventSource = null;
+  let lastSyncText = 'Verbinde …';
+  let lastSyncOk = null;
   let dailyMap = {};
-  let knownDisc = new Set();
+  let knownDiscovered = new Set();
 
-  function api(sub, method, body) {
-    const url = FB_URL + '/' + SECRET + (sub ? '/' + sub : '') + '.json';
-    const opts = { method: method || 'GET', headers: { 'Content-Type': 'application/json' }, cache: 'no-store' };
-    if (body !== undefined) opts.body = JSON.stringify(body);
-    return fetch(url, opts).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    });
+  function isConfigured() {
+    return (
+      FIREBASE_DB_URL &&
+      FIREBASE_DB_URL.startsWith('https://') &&
+      !FIREBASE_DB_URL.includes('DEIN-PROJEKT') &&
+      SECRET_PATH &&
+      SECRET_PATH.trim().length > 0
+    );
   }
 
-  function todayKey() {
+  function buildUrl(subPath) {
+    const base = FIREBASE_DB_URL.trim().replace(/\/+$/, '');
+    const secret = SECRET_PATH.trim().replace(/^\/+|\/+$/g, '');
+    return subPath ? `${base}/${secret}/${subPath}.json` : `${base}/${secret}.json`;
+  }
+
+  async function fbRequest(subPath, method = 'GET', body = null) {
+    if (!isConfigured()) return null;
+    const opts = {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store'
+    };
+    if (body !== null) opts.body = JSON.stringify(body);
+    const res = await fetch(buildUrl(subPath), opts);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // --- TAGESLIMIT-HELFER ---
+
+  function getTodayKey() {
     const d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
 
-  function normDay(raw) {
+  function normalizeDailyDay(rawDay) {
     const out = {};
-    if (!raw) return out;
-    if (Array.isArray(raw)) {
-      raw.forEach(function (v) { if (Number(v) > 0) out['nr_' + Number(v)] = true; });
-    } else if (typeof raw === 'object') {
-      Object.keys(raw).forEach(function (k) {
-        if (!raw[k]) return;
-        if (k.indexOf('nr_') === 0 || k.indexOf('lock_') === 0) out[k] = true;
-        else if (Number(raw[k]) > 0) out['nr_' + Number(raw[k])] = true;
+    if (!rawDay) return out;
+    if (Array.isArray(rawDay)) {
+      rawDay.forEach(val => {
+        const n = Number(val);
+        if (Number.isFinite(n) && n > 0) out['nr_' + n] = true;
+      });
+    } else if (typeof rawDay === 'object') {
+      Object.keys(rawDay).forEach(k => {
+        if (!rawDay[k]) return;
+        if (k.startsWith('nr_') || k.startsWith('lock_')) {
+          out[k] = true;
+        } else {
+          const n = Number(rawDay[k]);
+          if (Number.isFinite(n) && n > 0) out['nr_' + n] = true;
+        }
       });
     }
     return out;
   }
 
-  function loadDaily() {
+  function loadLocalDaily() {
     try {
-      const p = JSON.parse(localStorage.getItem(LS_DAILY) || '{}');
+      const parsed = JSON.parse(localStorage.getItem(LS_FB_DAILY) || '{}');
       dailyMap = {};
-      if (p && typeof p === 'object') {
-        Object.keys(p).forEach(function (d) {
-          const n = normDay(p[d]);
-          if (Object.keys(n).length) dailyMap[d] = n;
+      if (parsed && typeof parsed === 'object') {
+        Object.keys(parsed).forEach(day => {
+          const norm = normalizeDailyDay(parsed[day]);
+          if (Object.keys(norm).length) dailyMap[day] = norm;
         });
       }
-    } catch (e) { dailyMap = {}; }
+    } catch (e) {
+      dailyMap = {};
+    }
   }
 
-  function saveDaily() {
-    try { localStorage.setItem(LS_DAILY, JSON.stringify(dailyMap)); } catch (e) {}
+  function saveLocalDaily() {
+    try {
+      localStorage.setItem(LS_FB_DAILY, JSON.stringify(dailyMap));
+    } catch (e) {}
   }
 
-  function todayCount() {
-    const o = dailyMap[todayKey()];
-    return o ? Object.keys(o).length : 0;
+  function getTodayCount() {
+    const dayObj = dailyMap[getTodayKey()];
+    return dayObj ? Object.keys(dayObj).length : 0;
   }
 
-  function limitHit() {
-    return MAX_DAY > 0 && todayCount() >= MAX_DAY;
+  function isLimitReached() {
+    return MAX_PER_DAY > 0 && getTodayCount() >= MAX_PER_DAY;
   }
 
-  function cleanCode(raw) {
+  function extractCodeString(raw) {
     if (!raw) return '';
+    if (typeof raw === 'string') return raw.trim().toUpperCase();
     if (typeof raw === 'object' && raw.code) return String(raw.code).trim().toUpperCase();
     return String(raw).trim().toUpperCase();
   }
 
-  function shouldBlock(rawCode) {
-    if (!limitHit()) return false;
-    const c = cleanCode(rawCode);
-    if (c && typeof BAUM_DATEN !== 'undefined' && Array.isArray(BAUM_DATEN)) {
-      const entry = BAUM_DATEN.find(function (b) { return b && cleanCode(b.code) === c; });
-      if (entry && typeof discoveredNrs !== 'undefined' && discoveredNrs.has(entry.nr)) return false;
+  function findTreeByCode(rawCode) {
+    const clean = extractCodeString(rawCode);
+    if (!clean || typeof BAUM_DATEN === 'undefined' || !Array.isArray(BAUM_DATEN)) return null;
+    return BAUM_DATEN.find(b => b && extractCodeString(b.code) === clean) || null;
+  }
+
+  function shouldBlockCode(rawCode) {
+    if (!isLimitReached()) return false;
+    const entry = findTreeByCode(rawCode);
+    // Bereits entdeckte Bäume bleiben jederzeit frei ansehbar
+    if (entry && typeof discoveredNrs !== 'undefined' && discoveredNrs.has(entry.nr)) {
+      return false;
     }
     return true;
   }
 
-  function decoderCode() {
+  function getCurrentDecoderCode() {
     if (typeof lastGeneratedCode !== 'undefined' && lastGeneratedCode) {
-      const c = cleanCode(lastGeneratedCode);
-      if (c && c !== '[OBJECT OBJECT]') return c;
+      const extracted = extractCodeString(lastGeneratedCode);
+      if (extracted && extracted !== '[OBJECT OBJECT]') return extracted;
     }
-    const el = document.getElementById('generatedCodeDisplay');
-    return el ? cleanCode(el.textContent) : '';
+    const disp = document.getElementById('generatedCodeDisplay');
+    return disp ? extractCodeString(disp.textContent) : '';
   }
 
-  function updateBanner() {
-    let b = document.getElementById('fbDailyLimitBanner');
-    if (limitHit()) {
-      if (!b) {
+  function updateLimitBanner() {
+    let banner = document.getElementById('fbDailyLimitBanner');
+    if (isLimitReached()) {
+      if (!banner) {
         const nav = document.querySelector('nav');
         if (nav && nav.parentNode) {
-          b = document.createElement('div');
-          b.id = 'fbDailyLimitBanner';
-          b.setAttribute('style', 'margin-bottom:16px;padding:14px 18px;border-radius:16px;background:rgba(120,40,55,0.45);border:1px solid rgba(217,181,116,0.55);color:#f7f1e3;text-align:center;font-size:13px;line-height:1.5;');
-          nav.parentNode.insertBefore(b, nav);
+          banner = document.createElement('div');
+          banner.id = 'fbDailyLimitBanner';
+          banner.className = 'mb-5 px-4 py-3.5 rounded-2xl bg-wine-700/45 border border-champagne-300/50 text-cream text-center text-xs sm:text-sm leading-relaxed';
+          nav.parentNode.insertBefore(banner, nav);
         }
       }
-      if (b) {
-        b.style.display = 'block';
-        b.innerHTML = '<strong>🎄 Tageslimit erreicht (' + todayCount() + ' / ' + MAX_DAY + ' heute):</strong> Morgen ab 00:00 Uhr kannst du wieder neue Bäume öffnen. Bereits entdeckte Bäume bleiben jederzeit sichtbar.';
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `<strong>🎄 Tageslimit erreicht (${getTodayCount()} / ${MAX_PER_DAY} heute):</strong> Morgen ab 00:00 Uhr kannst du wieder neue Bäume öffnen. Bereits entdeckte Bäume bleiben jederzeit sichtbar.`;
       }
-    } else if (b) {
-      b.style.display = 'none';
+    } else if (banner) {
+      banner.classList.add('hidden');
     }
   }
 
-  function showLimitModal() {
-    const err = document.getElementById('redeemError');
-    if (err) err.classList.add('hidden');
-    let m = document.getElementById('fbDailyLimitModal');
-    if (!m) {
-      m = document.createElement('div');
-      m.id = 'fbDailyLimitModal';
-      m.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,0.82);backdrop-filter:blur(4px);');
-      m.innerHTML = '<div style="max-width:420px;width:100%;border-radius:24px;padding:28px 24px;background:#0f261c;border:1.5px solid rgba(217,181,116,0.6);box-shadow:0 24px 60px rgba(0,0,0,0.75);text-align:center;color:#f7f1e3;"><div style="font-size:38px;margin-bottom:10px;">🎄✨</div><h3 style="font-family:Georgia,serif;font-size:26px;font-weight:600;color:#f3dfb6;margin:0 0 12px 0;">Für heute genug gezaubert</h3><p style="font-size:15px;line-height:1.55;margin:0 0 10px 0;color:rgba(247,241,227,0.9);">Du hast heute schon ' + MAX_DAY + ' von ' + MAX_DAY + ' Weihnachtsbäumen eingelöst. Damit die Vorfreude noch ein bisschen länger anhält, warten die nächsten Bäume ab morgen auf dich.</p><p style="font-size:12px;margin:0 0 20px 0;color:rgba(243,223,182,0.72);">Deine bereits entdeckten Bäume kannst du dir natürlich jederzeit weiter ansehen.</p><button id="fbLimitOk" type="button" style="width:100%;padding:12px 18px;border:none;border-radius:12px;font-weight:600;font-size:14px;color:#0a1c14;background:linear-gradient(90deg,#f3dfb6,#d9b574);cursor:pointer;">Bis morgen!</button></div>';
-      m.addEventListener('click', function (e) { if (e.target === m) m.style.display = 'none'; });
-      document.body.appendChild(m);
-      document.getElementById('fbLimitOk').addEventListener('click', function () { m.style.display = 'none'; });
+  function showDailyLimitModal() {
+    const errEl = document.getElementById('redeemError');
+    if (errEl) errEl.classList.add('hidden');
+
+    let modal = document.getElementById('fbDailyLimitModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'fbDailyLimitModal';
+      modal.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm';
+      modal.innerHTML = `
+        <div class="max-w-md w-full rounded-3xl p-6 sm:p-7 bg-spruce-900 border border-champagne-300/60 shadow-2xl text-center space-y-4">
+          <div class="text-4xl">🎄✨</div>
+          <h3 class="font-serif text-2xl sm:text-3xl font-semibold text-champagne-100">
+            Für heute genug gezaubert
+          </h3>
+          <p id="fbDailyLimitMsg" class="text-sm sm:text-base text-cream/90 leading-relaxed"></p>
+          <p class="text-xs text-champagne-200/75">
+            Deine bereits entdeckten Bäume kannst du dir natürlich jederzeit weiter ansehen.
+          </p>
+          <button
+            id="fbDailyLimitCloseBtn"
+            type="button"
+            class="w-full py-3 px-5 rounded-xl font-semibold text-sm text-spruce-950 bg-gradient-to-r from-champagne-200 via-champagne-300 to-champagne-400 hover:brightness-105 shadow cursor-pointer"
+          >
+            Bis morgen!
+          </button>
+        </div>
+      `;
+      modal.addEventListener('click', e => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+      document.body.appendChild(modal);
+      document.getElementById('fbDailyLimitCloseBtn').addEventListener('click', () => {
+        modal.classList.add('hidden');
+      });
     }
-    m.style.display = 'flex';
+
+    const msgEl = document.getElementById('fbDailyLimitMsg');
+    if (msgEl) {
+      msgEl.textContent = `Du hast heute schon ${MAX_PER_DAY} von ${MAX_PER_DAY} Weihnachtsbäumen eingelöst. Damit die Vorfreude noch ein bisschen länger anhält, warten die nächsten Bäume ab morgen auf dich.`;
+    }
+    modal.classList.remove('hidden');
   }
 
-  function nowStr() {
-    return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  }
+  // --- DATENPACKER FÜR FIREBASE ---
 
-  function setStatus(msg, ok) {
-    if (msg) syncMsg = msg;
-    if (typeof ok === 'boolean') syncOk = ok;
-    const el = document.getElementById('fbSyncStatusText');
-    if (!el) return;
-    const cnt = (typeof discoveredNrs !== 'undefined' && discoveredNrs) ? discoveredNrs.size : 0;
-    const dot = syncOk === true ? '🟢' : (syncOk === false ? '🔴' : '⚪');
-    el.textContent = dot + ' Firebase: ' + syncMsg + ' · Entdeckt: ' + cnt + ' / 100 · Heute: ' + todayCount() + ' / ' + MAX_DAY;
-  }
-
-  function packTrees() {
+  function packTrees(arr) {
     const out = {};
-    BAUM_DATEN.forEach(function (b) { out['nr_' + b.nr] = Object.assign({}, b); });
+    arr.forEach(b => { out['nr_' + b.nr] = { ...b }; });
     return out;
   }
 
-  function injectBar() {
+  function unpackTrees(raw) {
+    const map = {};
+    if (!raw || typeof raw !== 'object') return map;
+    Object.keys(raw).forEach(k => {
+      const item = raw[k];
+      if (item && typeof item === 'object' && item.nr != null) {
+        map[item.nr] = item;
+      }
+    });
+    return map;
+  }
+
+  function unpackDiscovered(progress) {
+    const set = new Set();
+    if (!progress || typeof progress !== 'object') return set;
+    if (Array.isArray(progress.discovered)) {
+      progress.discovered.forEach(n => {
+        const num = Number(n);
+        if (Number.isFinite(num) && num >= 1 && num <= 100) set.add(num);
+      });
+    }
+    if (progress.discoveredMap && typeof progress.discoveredMap === 'object') {
+      Object.keys(progress.discoveredMap).forEach(k => {
+        if (!progress.discoveredMap[k]) return;
+        const clean = k.startsWith('nr_') ? k.slice(3) : k;
+        const num = Number(clean);
+        if (Number.isFinite(num) && num >= 1 && num <= 100) set.add(num);
+      });
+    }
+    return set;
+  }
+
+  function packThoughts(obj) {
+    const out = {};
+    Object.keys(obj || {}).forEach(k => { out['t_' + k] = obj[k]; });
+    return out;
+  }
+
+  function unpackThoughts(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(k => {
+      if (raw[k] != null) {
+        const cleanKey = k.startsWith('t_') ? k.slice(2) : k;
+        out[cleanKey] = raw[k];
+      }
+    });
+    return out;
+  }
+
+  function nowTimeStr() {
+    return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  // --- ADMIN-STATUSZEILE ---
+
+  function updateAdminSyncBar(msg, ok) {
+    if (msg) lastSyncText = msg;
+    if (typeof ok === 'boolean') lastSyncOk = ok;
+    const el = document.getElementById('fbSyncStatusText');
+    if (!el) return;
+    const count = (typeof discoveredNrs !== 'undefined' && discoveredNrs) ? discoveredNrs.size : 0;
+    const dot = lastSyncOk === true ? '🟢' : (lastSyncOk === false ? '🔴' : '⚪');
+    const dailyPart = MAX_PER_DAY > 0 ? ` · Heute: ${getTodayCount()} / ${MAX_PER_DAY}` : '';
+    el.textContent = `${dot} Firebase: ${lastSyncText} · Entdeckt: ${count} / 100${dailyPart}`;
+  }
+
+  function injectAdminSyncBar() {
     if (document.getElementById('fbSyncAdminBar')) return;
     const panel = document.getElementById('adminPanelList');
     if (!panel) return;
+
     const bar = document.createElement('div');
     bar.id = 'fbSyncAdminBar';
     bar.className = 'p-3.5 rounded-2xl bg-spruce-950/90 border border-emerald-400/35 flex flex-wrap items-center justify-between gap-2.5';
-    bar.innerHTML = '<div class="text-xs text-cream/90"><span id="fbSyncStatusText" class="font-medium text-emerald-200">⚪ Verbinde …</span></div><div class="flex flex-wrap gap-2"><button id="fbReloadBtn" type="button" class="px-3 py-1.5 rounded-lg bg-spruce-800 border border-champagne-400/35 text-champagne-200 text-xs cursor-pointer">🔄 Stand laden</button><button id="fbAddBtn" type="button" class="px-3 py-1.5 rounded-lg bg-spruce-800 border border-champagne-400/35 text-champagne-200 text-xs cursor-pointer">➕ Nummern nachtragen</button><button id="fbLockBtn" type="button" class="px-3 py-1.5 rounded-lg bg-wine-700 border border-rose-300/35 text-rose-100 text-xs cursor-pointer">🚫 Heute sperren</button><button id="fbUnlockBtn" type="button" class="px-3 py-1.5 rounded-lg bg-spruce-800 border border-champagne-400/35 text-champagne-200 text-xs cursor-pointer">🔓 Heute freigeben</button><button id="fbPushBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-800 text-cream text-xs font-semibold cursor-pointer">☁️ Alle Texte hochladen</button></div>';
+    bar.innerHTML = `
+      <div class="text-xs text-cream/90">
+        <span id="fbSyncStatusText" class="font-medium text-emerald-200">⚪ Firebase wird verbunden …</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="fbReloadBtn" type="button" class="px-3 py-1.5 rounded-lg bg-spruce-800 border border-champagne-400/35 text-champagne-200 hover:bg-spruce-700 text-xs font-medium cursor-pointer">
+          🔄 Stand laden
+        </button>
+        <button id="fbAddTreesBtn" type="button" class="px-3 py-1.5 rounded-lg bg-spruce-800 border border-champagne-400/35 text-champagne-200 hover:bg-spruce-700 text-xs font-medium cursor-pointer">
+          ➕ Nummern nachtragen
+        </button>
+        <button id="fbLockTodayBtn" type="button" class="px-3 py-1.5 rounded-lg bg-wine-700 border border-rose-300/35 text-rose-100 hover:bg-wine-600 text-xs font-medium cursor-pointer">
+          🚫 Heute sperren
+        </button>
+        <button id="fbResetDailyBtn" type="button" class="px-3 py-1.5 rounded-lg bg-spruce-800 border border-champagne-400/35 text-champagne-200 hover:bg-spruce-700 text-xs font-medium cursor-pointer">
+          🔓 Heute freigeben
+        </button>
+        <button id="fbPushAllBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-cream text-xs font-semibold cursor-pointer">
+          ☁️ Alle Texte hochladen
+        </button>
+      </div>
+    `;
     panel.prepend(bar);
 
-    document.getElementById('fbReloadBtn').addEventListener('click', function () { sync(true); });
+    document.getElementById('fbReloadBtn').addEventListener('click', () => {
+      syncFromFirebase(true);
+    });
 
-    document.getElementById('fbAddBtn').addEventListener('click', function () {
-      const inp = prompt('Baum-Nummern (1–100) mit Komma getrennt eingeben (z. B. 1, 5, 12):');
-      if (!inp) return;
-      const nums = [...new Set(inp.split(/[^0-9]+/).map(Number).filter(function (n) { return n >= 1 && n <= 100; }))];
-      if (!nums.length) return;
+    document.getElementById('fbAddTreesBtn').addEventListener('click', async () => {
+      const input = prompt('Welche Baum-Nummern (1–100) sollen als entdeckt nachgetragen werden? Mit Komma trennen (z. B. 1, 7, 9, 10):');
+      if (!input) return;
+      const parts = input.split(/[^0-9]+/).map(Number).filter(n => Number.isFinite(n) && n >= 1 && n <= 100);
+      const unique = [...new Set(parts)];
+      if (!unique.length) return;
       const patch = {};
-      nums.forEach(function (n) { discoveredNrs.add(n); knownDisc.add(n); patch['nr_' + n] = true; });
+      unique.forEach(nr => {
+        discoveredNrs.add(nr);
+        knownDiscovered.add(nr);
+        patch['nr_' + nr] = true;
+      });
       try { localStorage.setItem(LS_DISCOVERED, JSON.stringify([...discoveredNrs])); } catch (e) {}
-      api('progress/discoveredMap', 'PATCH', patch).then(function () {
+      try {
+        await fbRequest('progress/discoveredMap', 'PATCH', patch);
         if (typeof refreshAllViews === 'function') refreshAllViews();
         if (typeof renderAdminTreeTable === 'function') renderAdminTreeTable();
-        setStatus(nums.length + ' Bäume nachgetragen (' + nowStr() + ')', true);
-      }).catch(function (e) { setStatus('Fehler (' + e.message + ')', false); });
-    });
-
-    document.getElementById('fbLockBtn').addEventListener('click', function () {
-      const k = todayKey();
-      if (!dailyMap[k]) dailyMap[k] = {};
-      const patch = {};
-      let i = 1;
-      while (Object.keys(dailyMap[k]).length < MAX_DAY) {
-        const lk = 'lock_' + (i++);
-        dailyMap[k][lk] = true;
-        patch[lk] = true;
+        updateAdminSyncBar(`${unique.length} Bäume nachgetragen (${nowTimeStr()})`, true);
+      } catch (e) {
+        updateAdminSyncBar(`Nachtragen fehlgeschlagen (${e.message})`, false);
       }
-      saveDaily();
-      updateBanner();
-      api('progress/dailyMap/' + k, 'PATCH', patch).then(function () {
-        setStatus('Heute gesperrt (' + nowStr() + ')', true);
-      }).catch(function (e) { setStatus('Fehler (' + e.message + ')', false); });
     });
 
-    document.getElementById('fbUnlockBtn').addEventListener('click', function () {
-      const k = todayKey();
-      delete dailyMap[k];
-      saveDaily();
-      updateBanner();
-      const ts = Date.now();
-      try { localStorage.setItem(LS_DAILY_RST, String(ts)); } catch (e) {}
-      Promise.all([
-        api('progress/dailyMap/' + k, 'DELETE'),
-        api('progress/dailyRedemptions/' + k, 'DELETE'),
-        api('progress', 'PATCH', { dailyResetAt: ts })
-      ]).then(function () {
-        setStatus('Heute freigegeben (' + nowStr() + ')', true);
-      }).catch(function (e) { setStatus('Fehler (' + e.message + ')', false); });
+    document.getElementById('fbLockTodayBtn').addEventListener('click', async () => {
+      const key = getTodayKey();
+      if (!dailyMap[key]) dailyMap[key] = {};
+      const patch = {};
+      let idx = 1;
+      while (Object.keys(dailyMap[key]).length < MAX_PER_DAY) {
+        const lockKey = 'lock_' + (idx++);
+        dailyMap[key][lockKey] = true;
+        patch[lockKey] = true;
+      }
+      saveLocalDaily();
+      updateLimitBanner();
+      try {
+        if (Object.keys(patch).length) {
+          await fbRequest('progress/dailyMap/' + key, 'PATCH', patch);
+        }
+        updateAdminSyncBar(`Heute gesperrt (${getTodayCount()} / ${MAX_PER_DAY})`, true);
+      } catch (e) {
+        updateAdminSyncBar(`Sperren fehlgeschlagen (${e.message})`, false);
+      }
     });
 
-    document.getElementById('fbPushBtn').addEventListener('click', function () {
-      setStatus('Lade Texte hoch …', null);
-      Promise.all([
-        api('trees', 'PUT', packTrees()),
-        api('appearance', 'PUT', activeAppearance),
-        api('adminPin', 'PUT', activeAdminPin)
-      ]).then(function () {
-        setStatus('Alle 100 Texte gespeichert (' + nowStr() + ')', true);
-      }).catch(function (e) { setStatus('Fehler (' + e.message + ')', false); });
+    document.getElementById('fbResetDailyBtn').addEventListener('click', async () => {
+      const key = getTodayKey();
+      delete dailyMap[key];
+      saveLocalDaily();
+      updateLimitBanner();
+      const dailyResetTs = Date.now();
+      try { localStorage.setItem(LS_FB_DAILY_RESET_AT, String(dailyResetTs)); } catch (e) {}
+      try {
+        await Promise.all([
+          fbRequest('progress/dailyMap/' + key, 'DELETE'),
+          fbRequest('progress/dailyRedemptions/' + key, 'DELETE'),
+          fbRequest('progress', 'PATCH', { dailyResetAt: dailyResetTs })
+        ]);
+        updateAdminSyncBar(`Heute freigegeben (${nowTimeStr()})`, true);
+      } catch (e) {
+        updateAdminSyncBar(`Freigeben fehlgeschlagen (${e.message})`, false);
+      }
     });
 
-    setStatus();
+    document.getElementById('fbPushAllBtn').addEventListener('click', async () => {
+      updateAdminSyncBar('Lade Texte hoch …', null);
+      try {
+        await Promise.all([
+          fbRequest('trees', 'PUT', packTrees(BAUM_DATEN)),
+          fbRequest('appearance', 'PUT', activeAppearance),
+          fbRequest('adminPin', 'PUT', activeAdminPin)
+        ]);
+        updateAdminSyncBar(`Alle 100 Texte gespeichert (${nowTimeStr()})`, true);
+      } catch (e) {
+        updateAdminSyncBar(`Fehler beim Hochladen (${e.message})`, false);
+      }
+    });
+
+    updateAdminSyncBar();
   }
 
-  function sync(manual) {
-    if (manual) setStatus('Lade Stand …', null);
-    api('', 'GET').then(function (data) {
+  // --- LESEN & ECHTZEIT-SYNCHRONISATION ---
+
+  async function syncFromFirebase(manual = false) {
+    if (!isConfigured()) {
+      updateAdminSyncBar('URL / geheimer Pfad fehlt', false);
+      return;
+    }
+    if (manual) updateAdminSyncBar('Lade Stand …', null);
+
+    try {
+      const data = await fbRequest('', 'GET');
+
       if (!data || typeof data !== 'object') {
-        updateBanner();
-        setStatus('Verbunden (noch leer)', true);
+        updateLimitBanner();
+        updateAdminSyncBar('Live verbunden (noch leer)', true);
         return;
       }
+
+      let uiChanged = manual;
+
+      // 1. Texte & Baum-Konfiguration
       if (data.trees && typeof data.trees === 'object') {
-        const map = {};
-        Object.keys(data.trees).forEach(function (k) {
-          const it = data.trees[k];
-          if (it && typeof it === 'object' && it.nr != null) map[it.nr] = it;
+        const treeMap = unpackTrees(data.trees);
+        BAUM_DATEN.forEach(b => {
+          if (treeMap[b.nr]) {
+            if (JSON.stringify(b) !== JSON.stringify(treeMap[b.nr])) uiChanged = true;
+            Object.assign(b, treeMap[b.nr]);
+          }
         });
-        BAUM_DATEN.forEach(function (b) { if (map[b.nr]) Object.assign(b, map[b.nr]); });
-        try { localStorage.setItem(LS_CUSTOM_CFG, JSON.stringify(map)); } catch (e) {}
+        try { localStorage.setItem(LS_CUSTOM_CFG, JSON.stringify(treeMap)); } catch (e) {}
       }
+
+      // 2. Darstellung (Handschrift, Pergament-Text)
       if (data.appearance && typeof data.appearance === 'object') {
-        Object.assign(activeAppearance, data.appearance);
+        activeAppearance = { ...activeAppearance, ...data.appearance };
         try { localStorage.setItem(LS_APPEARANCE, JSON.stringify(activeAppearance)); } catch (e) {}
         if (typeof applyAppearanceSettings === 'function') applyAppearanceSettings();
       }
+
+      // 3. Admin-PIN
       if (typeof data.adminPin === 'string' && data.adminPin.trim()) {
         activeAdminPin = data.adminPin.trim();
         try { localStorage.setItem(LS_ADMIN_PIN, activeAdminPin); } catch (e) {}
       }
 
+      // 4. Fortschritt zusammenführen (atomar, überschreibt niemals fremde Funde)
       const prog = (data.progress && typeof data.progress === 'object') ? data.progress : {};
-      const rMap = (prog.discoveredMap && typeof prog.discoveredMap === 'object') ? prog.discoveredMap : {};
-      const mergedDisc = new Set(discoveredNrs);
-      if (Array.isArray(prog.discovered)) {
-        prog.discovered.forEach(function (n) { if (Number(n) >= 1 && Number(n) <= 100) mergedDisc.add(Number(n)); });
-      }
-      Object.keys(rMap).forEach(function (k) {
-        if (!rMap[k]) return;
-        const n = Number(k.indexOf('nr_') === 0 ? k.slice(3) : k);
-        if (n >= 1 && n <= 100) mergedDisc.add(n);
+      const remoteDiscSet = unpackDiscovered(prog);
+      const remoteMapOnly = (prog.discoveredMap && typeof prog.discoveredMap === 'object') ? prog.discoveredMap : {};
+      const remoteThoughts = unpackThoughts(prog.thoughts);
+
+      const prevCount = discoveredNrs.size;
+      const mergedDisc = new Set([...discoveredNrs, ...remoteDiscSet]);
+      const mergedThoughts = { ...remoteThoughts, ...thoughtStatusByNr };
+
+      if (mergedDisc.size !== prevCount) uiChanged = true;
+
+      const missingRemoteDisc = {};
+      mergedDisc.forEach(nr => {
+        if (!remoteMapOnly['nr_' + nr]) missingRemoteDisc['nr_' + nr] = true;
       });
 
-      const rThoughts = {};
-      if (prog.thoughts && typeof prog.thoughts === 'object') {
-        Object.keys(prog.thoughts).forEach(function (k) {
-          if (prog.thoughts[k] != null) rThoughts[k.indexOf('t_') === 0 ? k.slice(2) : k] = prog.thoughts[k];
-        });
-      }
-      const mergedThoughts = Object.assign({}, rThoughts, thoughtStatusByNr);
-
-      const missDisc = {};
-      mergedDisc.forEach(function (n) { if (!rMap['nr_' + n]) missDisc['nr_' + n] = true; });
-      const missTh = {};
-      Object.keys(mergedThoughts).forEach(function (k) { if (rThoughts[k] !== mergedThoughts[k]) missTh['t_' + k] = mergedThoughts[k]; });
+      const missingRemoteThoughts = {};
+      Object.keys(mergedThoughts).forEach(k => {
+        if (remoteThoughts[k] !== mergedThoughts[k]) {
+          missingRemoteThoughts['t_' + k] = mergedThoughts[k];
+          uiChanged = true;
+        }
+      });
 
       discoveredNrs = mergedDisc;
       thoughtStatusByNr = mergedThoughts;
-      knownDisc = new Set(discoveredNrs);
+      knownDiscovered = new Set(discoveredNrs);
 
+      // Falls schon Bäume entdeckt wurden (z. B. nach Cookie-Löschung), Pergament automatisch ausblenden
       if (discoveredNrs.size > 0 && typeof LS_INTRO_SEEN !== 'undefined') {
         try { localStorage.setItem(LS_INTRO_SEEN, '1'); } catch (e) {}
         const introEl = document.getElementById('introParchmentOverlay');
@@ -289,189 +483,298 @@
         }
       }
 
-      const rDailyAll = {};
-      ['dailyRedemptions', 'dailyMap'].forEach(function (field) {
+      // 5. Tageslimit-Zähler zusammenführen
+      const remoteDailyAll = {};
+      ['dailyRedemptions', 'dailyMap'].forEach(field => {
         if (prog[field] && typeof prog[field] === 'object') {
-          Object.keys(prog[field]).forEach(function (d) {
-            rDailyAll[d] = Object.assign({}, rDailyAll[d] || {}, normDay(prog[field][d]));
+          Object.keys(prog[field]).forEach(day => {
+            remoteDailyAll[day] = { ...(remoteDailyAll[day] || {}), ...normalizeDailyDay(prog[field][day]) };
           });
         }
       });
 
-      const rRst = Number(prog.dailyResetAt || 0);
-      const lRst = Number(localStorage.getItem(LS_DAILY_RST) || 0);
-      const tk = todayKey();
-      const missToday = {};
+      const remoteDailyResetAt = Number(prog.dailyResetAt || 0);
+      const localDailyResetAt = Number(localStorage.getItem(LS_FB_DAILY_RESET_AT) || 0);
+      const todayKey = getTodayKey();
+      const missingRemoteToday = {};
 
-      if (rRst > lRst) {
-        dailyMap = rDailyAll;
-        try { localStorage.setItem(LS_DAILY_RST, String(rRst)); } catch (e) {}
+      if (remoteDailyResetAt > localDailyResetAt) {
+        dailyMap = remoteDailyAll;
+        try { localStorage.setItem(LS_FB_DAILY_RESET_AT, String(remoteDailyResetAt)); } catch (e) {}
       } else {
-        const days = new Set(Object.keys(rDailyAll).concat(Object.keys(dailyMap)));
-        const nextDaily = {};
-        days.forEach(function (d) {
-          const comb = Object.assign({}, rDailyAll[d] || {}, dailyMap[d] || {});
-          if (Object.keys(comb).length) nextDaily[d] = comb;
-          if (d === tk) {
-            Object.keys(comb).forEach(function (k) { if (!(rDailyAll[d] || {})[k]) missToday[k] = true; });
+        const allDays = new Set([...Object.keys(remoteDailyAll), ...Object.keys(dailyMap)]);
+        const mergedDaily = {};
+        allDays.forEach(day => {
+          const rObj = remoteDailyAll[day] || {};
+          const lObj = dailyMap[day] || {};
+          const combined = { ...rObj, ...lObj };
+          if (Object.keys(combined).length) mergedDaily[day] = combined;
+          if (day === todayKey) {
+            Object.keys(combined).forEach(k => {
+              if (!rObj[k]) missingRemoteToday[k] = true;
+            });
           }
         });
-        dailyMap = nextDaily;
+        dailyMap = mergedDaily;
       }
 
-      saveDaily();
+      saveLocalDaily();
       try {
         localStorage.setItem(LS_DISCOVERED, JSON.stringify([...discoveredNrs]));
         localStorage.setItem(LS_THOUGHTS, JSON.stringify(thoughtStatusByNr));
       } catch (e) {}
 
-      if (Object.keys(missDisc).length) api('progress/discoveredMap', 'PATCH', missDisc).catch(function () {});
-      if (Object.keys(missTh).length) api('progress/thoughts', 'PATCH', missTh).catch(function () {});
-      if (Object.keys(missToday).length) api('progress/dailyMap/' + tk, 'PATCH', missToday).catch(function () {});
+      if (Object.keys(missingRemoteDisc).length) {
+        fbRequest('progress/discoveredMap', 'PATCH', missingRemoteDisc).catch(() => {});
+      }
+      if (Object.keys(missingRemoteThoughts).length) {
+        fbRequest('progress/thoughts', 'PATCH', missingRemoteThoughts).catch(() => {});
+      }
+      if (Object.keys(missingRemoteToday).length) {
+        fbRequest('progress/dailyMap/' + todayKey, 'PATCH', missingRemoteToday).catch(() => {});
+      }
 
-      if (typeof refreshAllViews === 'function') refreshAllViews();
-      if (typeof populateAdminAppearanceForm === 'function') populateAdminAppearanceForm();
-      const ov = document.getElementById('adminOverlay');
-      if (ov && !ov.classList.contains('hidden') && typeof renderAdminTreeTable === 'function') renderAdminTreeTable();
+      if (uiChanged) {
+        if (typeof refreshAllViews === 'function') refreshAllViews();
+        if (typeof populateAdminAppearanceForm === 'function') populateAdminAppearanceForm();
+        const adminOverlay = document.getElementById('adminOverlay');
+        if (adminOverlay && !adminOverlay.classList.contains('hidden') && typeof renderAdminTreeTable === 'function') {
+          renderAdminTreeTable();
+        }
+      }
 
-      updateBanner();
-      setStatus('Synchronisiert (' + nowStr() + ')', true);
-    }).catch(function (e) {
-      setStatus('Fehler (' + e.message + ')', false);
-    });
+      updateLimitBanner();
+      updateAdminSyncBar(`Live verbunden (${nowTimeStr()})`, true);
+    } catch (e) {
+      updateAdminSyncBar(`Offline / Fehler (${e.message})`, false);
+    }
   }
 
-  document.addEventListener('click', function (e) {
-    if (!limitHit()) return;
+  // Echtzeit-Stream (SSE) direkt auf /progress.json
+  function startLiveStream() {
+    if (!isConfigured() || typeof EventSource === 'undefined') return;
+    if (liveEventSource) {
+      try { liveEventSource.close(); } catch (e) {}
+    }
+    try {
+      liveEventSource = new EventSource(buildUrl('progress'));
+      const onRemoteChange = () => {
+        clearTimeout(liveDebounceTimer);
+        liveDebounceTimer = setTimeout(() => syncFromFirebase(false), 180);
+      };
+      liveEventSource.addEventListener('put', onRemoteChange);
+      liveEventSource.addEventListener('patch', onRemoteChange);
+    } catch (e) {}
+  }
+
+  // --- TAGESLIMIT BEIM EINLÖSEN PRÜFEN ---
+
+  document.addEventListener('click', e => {
+    if (!isLimitReached()) return;
     const btn = e.target && e.target.closest ? e.target.closest('button') : null;
     if (!btn) return;
+
     const oc = btn.getAttribute('onclick') || '';
-    if (oc.indexOf('redeemGeneratedCodeDirectly') !== -1 && shouldBlock(decoderCode())) {
-      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); showLimitModal();
+    if (oc.includes('redeemGeneratedCodeDirectly') && shouldBlockCode(getCurrentDecoderCode())) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      showDailyLimitModal();
       return;
     }
-    const ci = document.getElementById('codeInput');
-    if (ci && btn.type === 'submit' && btn.form && btn.form.contains(ci) && shouldBlock(ci.value)) {
-      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); showLimitModal();
+
+    const codeInput = document.getElementById('codeInput');
+    if (codeInput && btn.type === 'submit' && btn.form && btn.form.contains(codeInput) && shouldBlockCode(codeInput.value)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      showDailyLimitModal();
     }
   }, true);
 
-  document.addEventListener('submit', function (e) {
-    const ci = document.getElementById('codeInput');
-    if (ci && e.target && e.target.contains(ci) && shouldBlock(ci.value)) {
-      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); showLimitModal();
+  document.addEventListener('submit', e => {
+    const codeInput = document.getElementById('codeInput');
+    if (codeInput && e.target && e.target.contains(codeInput) && shouldBlockCode(codeInput.value)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      showDailyLimitModal();
     }
   }, true);
 
   if (typeof window.redeemGeneratedCodeDirectly === 'function') {
-    const orig = window.redeemGeneratedCodeDirectly;
-    window.redeemGeneratedCodeDirectly = function () {
-      if (shouldBlock(decoderCode())) { showLimitModal(); return; }
-      return orig.apply(this, arguments);
+    const origRedeemDirect = window.redeemGeneratedCodeDirectly;
+    window.redeemGeneratedCodeDirectly = function (...args) {
+      if (shouldBlockCode(getCurrentDecoderCode())) {
+        showDailyLimitModal();
+        return;
+      }
+      return origRedeemDirect.apply(this, args);
     };
   }
 
+  // --- BESTEHENDE FUNKTIONEN AUS index.html EINKLINKEN ---
+
   if (typeof window.saveProgress === 'function') {
-    const orig = window.saveProgress;
-    window.saveProgress = function () {
-      const r = orig.apply(this, arguments);
-      if (!resetting) {
-        const added = [...discoveredNrs].filter(function (n) { return !knownDisc.has(n); });
-        const dPatch = {};
-        if (added.length) {
-          const tk = todayKey();
+    const origSaveProgress = window.saveProgress;
+    window.saveProgress = function (...args) {
+      const res = origSaveProgress.apply(this, args);
+      if (!isResettingProgress) {
+        const newlyAdded = [...discoveredNrs].filter(nr => !knownDiscovered.has(nr));
+        const dailyPatch = {};
+        if (newlyAdded.length) {
+          const tk = getTodayKey();
           if (!dailyMap[tk]) dailyMap[tk] = {};
-          added.forEach(function (n) { dailyMap[tk]['nr_' + n] = true; dPatch['nr_' + n] = true; knownDisc.add(n); });
-          saveDaily();
-          updateBanner();
+          newlyAdded.forEach(nr => {
+            dailyMap[tk]['nr_' + nr] = true;
+            dailyPatch['nr_' + nr] = true;
+            knownDiscovered.add(nr);
+          });
+          saveLocalDaily();
+          updateLimitBanner();
         }
-        const pDisc = {};
-        (added.length ? added : [...discoveredNrs]).forEach(function (n) { pDisc['nr_' + n] = true; });
-        if (Object.keys(pDisc).length) api('progress/discoveredMap', 'PATCH', pDisc).then(function () { setStatus('Synchronisiert (' + nowStr() + ')', true); }).catch(function () {});
-        const pTh = {};
-        Object.keys(thoughtStatusByNr).forEach(function (k) { pTh['t_' + k] = thoughtStatusByNr[k]; });
-        if (Object.keys(pTh).length) api('progress/thoughts', 'PATCH', pTh).catch(function () {});
-        if (Object.keys(dPatch).length) api('progress/dailyMap/' + todayKey(), 'PATCH', dPatch).catch(function () {});
+
+        const discPatch = {};
+        (newlyAdded.length ? newlyAdded : [...discoveredNrs]).forEach(nr => {
+          discPatch['nr_' + nr] = true;
+        });
+        if (Object.keys(discPatch).length) {
+          fbRequest('progress/discoveredMap', 'PATCH', discPatch)
+            .then(() => updateAdminSyncBar(`Live verbunden (${nowTimeStr()})`, true))
+            .catch(() => {});
+        }
+
+        const thoughtsPatch = packThoughts(thoughtStatusByNr);
+        if (Object.keys(thoughtsPatch).length) {
+          fbRequest('progress/thoughts', 'PATCH', thoughtsPatch).catch(() => {});
+        }
+
+        if (Object.keys(dailyPatch).length) {
+          fbRequest('progress/dailyMap/' + getTodayKey(), 'PATCH', dailyPatch).catch(() => {});
+        }
       }
-      return r;
+      return res;
     };
   }
 
   if (typeof window.saveCustomTreeConfig === 'function') {
-    const orig = window.saveCustomTreeConfig;
-    window.saveCustomTreeConfig = function () {
-      const r = orig.apply(this, arguments);
-      api('trees', 'PUT', packTrees()).then(function () { setStatus('Texte gespeichert (' + nowStr() + ')', true); }).catch(function () {});
-      return r;
+    const origSaveCustom = window.saveCustomTreeConfig;
+    window.saveCustomTreeConfig = function (...args) {
+      const res = origSaveCustom.apply(this, args);
+      if (isConfigured() && Array.isArray(BAUM_DATEN) && BAUM_DATEN.length) {
+        fbRequest('trees', 'PUT', packTrees(BAUM_DATEN))
+          .then(() => updateAdminSyncBar(`Texte live gespeichert (${nowTimeStr()})`, true))
+          .catch(e => updateAdminSyncBar(`Speichern fehlgeschlagen (${e.message})`, false));
+      }
+      return res;
     };
   }
 
   if (typeof window.saveAppearanceLocal === 'function') {
-    const orig = window.saveAppearanceLocal;
-    window.saveAppearanceLocal = function () {
-      const r = orig.apply(this, arguments);
-      clearTimeout(appTimer);
-      appTimer = setTimeout(function () { api('appearance', 'PUT', activeAppearance).catch(function () {}); }, 900);
-      return r;
+    const origSaveApp = window.saveAppearanceLocal;
+    window.saveAppearanceLocal = function (...args) {
+      const res = origSaveApp.apply(this, args);
+      if (isConfigured()) {
+        clearTimeout(appearanceTimer);
+        appearanceTimer = setTimeout(() => {
+          fbRequest('appearance', 'PUT', activeAppearance)
+            .then(() => updateAdminSyncBar(`Darstellung gespeichert (${nowTimeStr()})`, true))
+            .catch(() => {});
+        }, 900);
+      }
+      return res;
     };
   }
 
   if (typeof window.saveNewAdminPin === 'function') {
-    const orig = window.saveNewAdminPin;
-    window.saveNewAdminPin = function () {
-      const r = orig.apply(this, arguments);
-      api('adminPin', 'PUT', activeAdminPin).catch(function () {});
-      return r;
+    const origSavePin = window.saveNewAdminPin;
+    window.saveNewAdminPin = function (...args) {
+      const res = origSavePin.apply(this, args);
+      if (isConfigured()) {
+        fbRequest('adminPin', 'PUT', activeAdminPin).catch(() => {});
+      }
+      return res;
     };
   }
 
   if (typeof window.resetUserProgress === 'function') {
-    const orig = window.resetUserProgress;
-    window.resetUserProgress = function () {
-      resetting = true;
-      let r;
-      try { r = orig.apply(this, arguments); } finally { resetting = false; }
+    const origResetProgress = window.resetUserProgress;
+    window.resetUserProgress = function (...args) {
+      isResettingProgress = true;
+      let res;
+      try {
+        res = origResetProgress.apply(this, args);
+      } finally {
+        isResettingProgress = false;
+      }
       if (discoveredNrs.size === 0 && Object.keys(thoughtStatusByNr).length === 0) {
-        dailyMap = {}; knownDisc = new Set(); saveDaily(); updateBanner();
-        if (confirm('Soll der Fortschritt auch in Firebase komplett gelöscht werden?')) {
-          api('progress', 'DELETE').then(function () { setStatus('Firebase-Fortschritt gelöscht (' + nowStr() + ')', true); }).catch(function () {});
+        dailyMap = {};
+        knownDiscovered = new Set();
+        saveLocalDaily();
+        updateLimitBanner();
+        if (isConfigured() && confirm('Soll der Fortschritt auch in Firebase komplett gelöscht werden?')) {
+          fbRequest('progress', 'DELETE')
+            .then(() => updateAdminSyncBar(`Firebase-Fortschritt gelöscht (${nowTimeStr()})`, true))
+            .catch(() => {});
         }
       }
-      return r;
+      return res;
     };
   }
 
   if (typeof window.resetCustomTreeConfig === 'function') {
-    const orig = window.resetCustomTreeConfig;
-    window.resetCustomTreeConfig = function () {
-      const r = orig.apply(this, arguments);
-      if (!localStorage.getItem(LS_CUSTOM_CFG) && confirm('Auch gespeicherte Texte in Firebase löschen?')) {
-        api('trees', 'DELETE').catch(function () {});
+    const origResetCustom = window.resetCustomTreeConfig;
+    window.resetCustomTreeConfig = function (...args) {
+      const res = origResetCustom.apply(this, args);
+      if (!localStorage.getItem(LS_CUSTOM_CFG) && isConfigured()) {
+        if (confirm('Möchtest du auch die in Firebase gespeicherten Texte zurücksetzen?')) {
+          fbRequest('trees', 'DELETE')
+            .then(() => updateAdminSyncBar(`Firebase-Texte zurückgesetzt (${nowTimeStr()})`, true))
+            .catch(() => {});
+        }
       }
-      return r;
+      return res;
     };
   }
 
   if (typeof window.openAdminOverlay === 'function') {
-    const orig = window.openAdminOverlay;
-    window.openAdminOverlay = function () {
-      const r = orig.apply(this, arguments);
-      injectBar();
-      sync(false);
-      return r;
+    const origOpenAdmin = window.openAdminOverlay;
+    window.openAdminOverlay = function (...args) {
+      const res = origOpenAdmin.apply(this, args);
+      injectAdminSyncBar();
+      syncFromFirebase(false);
+      return res;
     };
   }
 
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(false); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      syncFromFirebase(false);
+      startLiveStream();
+    }
+  });
 
-  function init() {
-    loadDaily();
-    if (typeof discoveredNrs !== 'undefined' && discoveredNrs) knownDisc = new Set(discoveredNrs);
-    injectBar();
-    updateBanner();
-    setTimeout(function () { sync(false); }, 60);
+  // Fallback-Abfrage alle 10 Sekunden, falls ein Mobilfunknetz den Live-Stream kurz trennt
+  setInterval(() => {
+    if (!document.hidden) syncFromFirebase(false);
+  }, 10000);
+
+  function bootSync() {
+    loadLocalDaily();
+    if (typeof discoveredNrs !== 'undefined' && discoveredNrs) {
+      knownDiscovered = new Set(discoveredNrs);
+    }
+    injectAdminSyncBar();
+    updateLimitBanner();
+    setTimeout(() => {
+      syncFromFirebase(false);
+      startLiveStream();
+    }, 60);
   }
 
-  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', init);
-  else init();
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', bootSync);
+  } else {
+    bootSync();
+  }
 })();
