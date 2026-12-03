@@ -466,4 +466,12 @@
 
   function init() {
     loadDaily();
-    if (typeof discoveredNrs !== 'undefined'
+    if (typeof discoveredNrs !== 'undefined' && discoveredNrs) knownDisc = new Set(discoveredNrs);
+    injectBar();
+    updateBanner();
+    setTimeout(function () { sync(false); }, 60);
+  }
+
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
