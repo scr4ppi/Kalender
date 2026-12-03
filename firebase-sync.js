@@ -1,5 +1,5 @@
 /* ============================================================================
-   FIREBASE REALTIME SYNC + ECHTZEIT-ZÄHLER + TAGESLIMIT + BEREINIGUNG
+   FIREBASE REALTIME SYNC + ECHTZEIT-ZÄHLER + TAGESLIMIT + NTFY-APP-PUSH
    Für „Für Laura — 100 Weihnachtsbäume“
    ============================================================================ */
 (function () {
@@ -12,6 +12,7 @@
 
   let isResettingProgress = false;
   let appearanceTimer = null;
+  let notifyTimer = null;
   let liveDebounceTimer = null;
   let liveEventSource = null;
   let lastSyncText = 'Verbinde …';
@@ -48,6 +49,54 @@
     return res.json();
   }
 
+  // --- ZUVERLÄSSIGER VERSAND AN DIE NTFY-APP ---
+
+  function readCurrentNotifyConfig() {
+    const base = (typeof activeNotifyConfig === 'object' && activeNotifyConfig)
+      ? { ...activeNotifyConfig }
+      : { aktiv: false, ntfyTopic: '' };
+    const chk = document.getElementById('cfgAktiv');
+    const inp = document.getElementById('cfgNtfyTopic');
+    if (chk) base.aktiv = !!chk.checked;
+    if (inp) base.ntfyTopic = String(inp.value || '').trim();
+    return base;
+  }
+
+  async function postToNtfyApp(topicRaw, titleAscii, messageBody) {
+    const topic = String(topicRaw || '').trim().replace(/^\/+|\/+$/g, '');
+    if (!topic) throw new Error('Kein ntfy-Topic eingetragen');
+    const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+      method: 'POST',
+      headers: {
+        'Title': titleAscii,
+        'Priority': 'default',
+        'Tags': 'christmas_tree'
+      },
+      body: messageBody
+    });
+    if (!res.ok) throw new Error(`ntfy HTTP ${res.status}`);
+    return true;
+  }
+
+  function sendTreePushToApp(nr) {
+    try {
+      const cfg = readCurrentNotifyConfig();
+      if (!cfg.aktiv || !cfg.ntfyTopic) return;
+      const entry = (typeof BAUM_DATEN !== 'undefined' && Array.isArray(BAUM_DATEN))
+        ? BAUM_DATEN.find(b => b && Number(b.nr) === nr)
+        : null;
+      const titel = entry && entry.titel ? entry.titel : '';
+      const total = sanitizeDiscoveredSet(discoveredNrs).size;
+      postToNtfyApp(
+        cfg.ntfyTopic,
+        `Laura: Baum #${nr} (${total}/100)`,
+        `🎄 Laura hat Baum #${nr}${titel ? ' („' + titel + '“)' : ''} eingelöst! Stand: ${total} / 100`
+      ).catch(() => {});
+    } catch (e) {}
+  }
+
+  // --- BEREINIGUNG ---
+
   function sanitizeDiscoveredSet(items) {
     const clean = new Set();
     if (!items) return clean;
@@ -60,7 +109,6 @@
     return clean;
   }
 
-  // Entfernt doppelte Baum-Nummern (z. B. durch Testbäume in der HTML) aus BAUM_DATEN
   function dedupeBaumDaten() {
     if (typeof BAUM_DATEN === 'undefined' || !Array.isArray(BAUM_DATEN)) return;
     const seen = new Set();
@@ -426,14 +474,17 @@
 
     document.getElementById('fbPushAllBtn').addEventListener('click', async () => {
       dedupeBaumDaten();
+      const cfg = readCurrentNotifyConfig();
+      if (typeof activeNotifyConfig === 'object') Object.assign(activeNotifyConfig, cfg);
       updateAdminSyncBar('Lade Texte hoch …', null);
       try {
         await Promise.all([
           fbRequest('trees', 'PUT', packTrees(BAUM_DATEN)),
           fbRequest('appearance', 'PUT', activeAppearance),
+          fbRequest('notifyConfig', 'PUT', activeNotifyConfig),
           fbRequest('adminPin', 'PUT', activeAdminPin)
         ]);
-        updateAdminSyncBar(`Alle 100 Texte gespeichert (${nowTimeStr()})`, true);
+        updateAdminSyncBar(`Texte & Push-Config gespeichert (${nowTimeStr()})`, true);
       } catch (e) {
         updateAdminSyncBar(`Fehler beim Hochladen (${e.message})`, false);
       }
@@ -479,6 +530,17 @@
         activeAppearance = { ...activeAppearance, ...data.appearance };
         try { localStorage.setItem(LS_APPEARANCE, JSON.stringify(activeAppearance)); } catch (e) {}
         if (typeof applyAppearanceSettings === 'function') applyAppearanceSettings();
+      }
+
+      if (data.notifyConfig && typeof data.notifyConfig === 'object') {
+        activeNotifyConfig = { ...activeNotifyConfig, ...data.notifyConfig };
+        try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(activeNotifyConfig)); } catch (e) {}
+        if (typeof populateAdminNotifyForm === 'function') populateAdminNotifyForm();
+      } else {
+        const localCfg = readCurrentNotifyConfig();
+        if (localCfg.aktiv && localCfg.ntfyTopic) {
+          fbRequest('notifyConfig', 'PUT', localCfg).catch(() => {});
+        }
       }
 
       if (typeof data.adminPin === 'string' && data.adminPin.trim()) {
@@ -687,6 +749,7 @@
             dailyMap[tk]['nr_' + nr] = true;
             dailyPatch['nr_' + nr] = true;
             knownDiscovered.add(nr);
+            sendTreePushToApp(nr);
           });
           saveLocalDaily();
           updateLimitBanner();
@@ -744,6 +807,66 @@
       return res;
     };
   }
+
+  if (typeof window.saveAdminNotifyForm === 'function') {
+    const origSaveNotify = window.saveAdminNotifyForm;
+    window.saveAdminNotifyForm = function (...args) {
+      const res = origSaveNotify.apply(this, args);
+      const cfg = readCurrentNotifyConfig();
+      if (typeof activeNotifyConfig === 'object') Object.assign(activeNotifyConfig, cfg);
+      try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(activeNotifyConfig)); } catch (e) {}
+      if (isConfigured()) {
+        clearTimeout(notifyTimer);
+        notifyTimer = setTimeout(() => {
+          fbRequest('notifyConfig', 'PUT', activeNotifyConfig)
+            .then(() => updateAdminSyncBar(`ntfy-Topic in Firebase gespeichert (${nowTimeStr()})`, true))
+            .catch(() => {});
+        }, 400);
+      }
+      return res;
+    };
+  }
+
+  // Überschreibt den Test-Button so, dass ntfy.sh garantiert ohne Header-Fehler sendet & in Firebase speichert
+  window.runTestNotification = async function () {
+    const cfg = readCurrentNotifyConfig();
+    if (typeof activeNotifyConfig === 'object') Object.assign(activeNotifyConfig, cfg);
+    try { localStorage.setItem(LS_NOTIFY_CFG, JSON.stringify(activeNotifyConfig)); } catch (e) {}
+
+    const box = document.getElementById('notifyTestStatus');
+    if (box) {
+      box.classList.remove('hidden');
+      box.innerHTML = '<p class="text-champagne-200">⏳ Sende Test-Push an die ntfy-App und speichere in Firebase …</p>';
+    }
+
+    if (!cfg.aktiv) {
+      if (box) box.innerHTML = '<p class="text-rose-300">⚠️ Bitte setze oben zuerst den Haken bei <strong>Aktiv</strong>.</p>';
+      return;
+    }
+    if (!cfg.ntfyTopic) {
+      if (box) box.innerHTML = '<p class="text-rose-300">⚠️ Bitte trage zuerst deinen Topic-Namen im Feld <strong>Push aufs Handy (ntfy.sh)</strong> ein.</p>';
+      return;
+    }
+
+    try {
+      await postToNtfyApp(
+        cfg.ntfyTopic,
+        'Test: Laura Kalender',
+        '🎄 Test erfolgreich! Deine ntfy-App ist verbunden.'
+      );
+      if (isConfigured()) {
+        await fbRequest('notifyConfig', 'PUT', activeNotifyConfig);
+      }
+      if (box) {
+        box.innerHTML = `<p class="text-emerald-300 font-semibold">✅ Push erfolgreich an Topic „${cfg.ntfyTopic}“ gesendet & für Lauras Handy in Firebase gespeichert!</p>`;
+      }
+      updateAdminSyncBar(`ntfy-Test erfolgreich (${nowTimeStr()})`, true);
+    } catch (e) {
+      if (box) {
+        box.innerHTML = `<p class="text-rose-300">❌ Fehler beim Senden an ntfy.sh: ${e.message} (prüfe ob ein Adblocker ntfy.sh blockiert).</p>`;
+      }
+    }
+  };
 
   if (typeof window.saveNewAdminPin === 'function') {
     const origSavePin = window.saveNewAdminPin;
