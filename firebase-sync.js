@@ -71,7 +71,7 @@
     return cfg;
   }
 
- const NTFY_RELAY_URL = 'https://script.google.com/macros/s/DEINE_SCRIPT_ID/exec';
+ const NTFY_RELAY_URL = 'https://script.google.com/macros/s/AKfycbzVAmzaCFWNsuGW4Nb7XywCzB_yltoITfLJfeCiRgP_IKPSXN3VPCJuG_HNPojI1cZL/exec';
 
 async function postToNtfyApp(topicRaw, titleAscii, messageBody) {
   const topic = String(topicRaw || '').trim().replace(/^\/+|\/+$/g, '');
