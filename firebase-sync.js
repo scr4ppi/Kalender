@@ -71,22 +71,22 @@
     return cfg;
   }
 
-  async function postToNtfyApp(topicRaw, titleAscii, messageBody) {
-    const topic = String(topicRaw || '').trim().replace(/^\/+|\/+$/g, '');
-    if (!topic) throw new Error('Kein ntfy-Topic eingetragen');
-    const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-      method: 'POST',
-      keepalive: true,
-      headers: {
-        'Title': titleAscii,
-        'Priority': 'high',
-        'Tags': 'christmas_tree'
-      },
-      body: messageBody
-    });
-    if (!res.ok) throw new Error(`ntfy HTTP ${res.status}`);
-    return true;
-  }
+ const NTFY_RELAY_URL = 'https://script.google.com/macros/s/DEINE_SCRIPT_ID/exec';
+
+async function postToNtfyApp(topicRaw, titleAscii, messageBody) {
+  const topic = String(topicRaw || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!topic) throw new Error('Kein ntfy-Topic eingetragen');
+  const res = await fetch(NTFY_RELAY_URL, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ topic: topic, title: titleAscii, body: messageBody })
+  });
+  if (!res.ok) throw new Error('Relay HTTP ' + res.status);
+  const json = await res.json();
+  if (!json.ok) throw new Error('ntfy HTTP ' + (json.status || 'Fehler'));
+  return true;
+}
 
   async function sendTreePushToApp(nr) {
     try {
