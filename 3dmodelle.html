@@ -1,0 +1,2473 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Baum- &amp; Figuren-Ständer 3MF/STL-Generator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #f1f5f9;
+      --secondary-foreground: #0f172a;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #3b82f6;
+      --chart-2: #10b981;
+      --chart-3: #f59e0b;
+      --chart-4: #8b5cf6;
+      --chart-5: #ec4899;
+      --chart-6: #06b6d4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --card: #111827;
+        --border: #1f2937;
+        --card-border: #1f2937;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #1e293b;
+        --secondary-foreground: #f1f5f9;
+        --success: #34d399;
+        --warning: #fbbf24;
+        --error: #f87171;
+      }
+    }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; }
+    * { box-sizing: border-box; }
+    input[type="range"] { accent-color: var(--primary); }
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      padding: 0;
+      border-radius: 6px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: none; }
+    canvas { touch-action: none; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto p-3 sm:p-5 space-y-4">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]">
+          Baum- &amp; Figuren-Ständer 3MF/STL-Generator
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Mehrfarbige 3MF-Dateien (Farben direkt für Bambu Studio, OrcaSlicer, PrusaSlicer &amp; Cura gespeichert) &amp; STL-Export
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="selectExportFormat" class="px-2.5 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" title="Dateiformat wählen">
+          <option value="3mf" selected>3MF (mit Farben · AMS/MMU)</option>
+          <option value="stl">STL (einfarbig)</option>
+          <option value="stl_split">STL getrennt (Platte + Zahlen)</option>
+        </select>
+        <button id="btnDownloadAll" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+          <span id="btnDownloadAllLabel">Alle Teile als ZIP (.3mf) herunterladen</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary KPI Bar -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Gesamtgröße Board</div>
+        <div id="kpiBoardSize" class="text-sm sm:text-base font-semibold font-mono tabular-nums mt-0.5">—</div>
+        <div id="kpiGridInfo" class="text-xs text-[var(--muted-foreground)] mt-0.5">—</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Druckplatten</div>
+        <div id="kpiTileCount" class="text-sm sm:text-base font-semibold font-mono tabular-nums mt-0.5">—</div>
+        <div id="kpiBedFit" class="text-xs mt-0.5">—</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Zahlen &amp; Farben (3MF)</div>
+        <div id="kpiHolePitch" class="text-sm sm:text-base font-semibold font-mono tabular-nums mt-0.5 flex items-center gap-1.5">—</div>
+        <div id="kpiDepthInfo" class="text-xs text-[var(--muted-foreground)] mt-0.5">—</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Geschätztes Filament</div>
+        <div id="kpiFilament" class="text-sm sm:text-base font-semibold font-mono tabular-nums mt-0.5">—</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">PLA · 0,2 mm · 15–20% Infill</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-[370px_1fr] gap-4 items-start">
+      <!-- Left Column: Controls -->
+      <aside class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <!-- Quick Presets -->
+        <div class="space-y-2">
+          <div class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Schnellauswahl</div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button data-preset="test" class="preset-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer" title="Kompaktes 2x2-Stecktest-Set (~11 g PLA)">Test</button>
+            <button data-preset="12" class="preset-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer">12</button>
+            <button data-preset="25" class="preset-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer">25</button>
+            <button data-preset="50" class="preset-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer">50</button>
+            <button data-preset="100" class="preset-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer">100</button>
+          </div>
+          <div id="testPieceBanner" class="hidden text-xs p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+            <strong>Passungs-Teststück aktiv:</strong> 2 steckbare Mini-Platten (~11 g PLA). Ideal zum Testen von Loch-Passung, Schwalbenschwanz &amp; Mehrfarb-Zahlen.
+          </div>
+        </div>
+
+        <!-- Hole Count & Layout -->
+        <div id="normalHoleControls" class="space-y-3 pt-2 border-t border-[var(--border)]">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="inputHoles" class="font-medium">Anzahl Löcher (Plätze)</label>
+              <input id="inputHolesNum" type="number" min="1" max="200" value="100" class="w-16 px-2 py-0.5 text-right font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </div>
+            <input id="inputHoles" type="range" min="1" max="150" value="100" class="w-full" />
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="selectColsMode" class="font-medium">Spalten-Anordnung</label>
+              <span id="labelGridPreview" class="font-mono text-xs text-[var(--muted-foreground)]">10 × 10</span>
+            </div>
+            <div class="flex gap-2">
+              <select id="selectColsMode" class="flex-1 px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+                <option value="auto">Automatisch (kompakt)</option>
+                <option value="manual">Manuelle Spaltenzahl</option>
+              </select>
+              <input id="inputManualCols" type="number" min="1" max="50" value="10" class="hidden w-20 px-2 py-1.5 text-right font-mono text-xs rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Colors & Numbering (stored in 3MF!) -->
+        <div class="space-y-3 pt-2 border-t border-[var(--border)]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Zahlen &amp; Farben (3MF)</span>
+            <span id="colorSlotBadge" class="text-xs font-mono text-[var(--muted-foreground)]">2 Farben</span>
+          </div>
+
+          <select id="selectNumberStyle" class="w-full px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+            <option value="inlay" selected>Bündig farbig (Farbeinlage im Boden · empfohlen)</option>
+            <option value="engraved">Vertieft &amp; farbig (Gravur mit farbigem Grund)</option>
+            <option value="embossed">Erhaben &amp; farbig (Relief auf dem Boden)</option>
+            <option value="none">Ohne Nummern (glatter Boden)</option>
+          </select>
+
+          <!-- Number Color Picker + Swatches -->
+          <div id="numberColorBlock" class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="inputNumberColor" class="font-medium">Zahlenfarbe</label>
+              <div class="flex items-center gap-1.5">
+                <input id="inputNumberColor" type="color" value="#FFFFFF" class="w-7 h-6 border border-[var(--border)] bg-transparent" />
+                <span id="hexNumberColor" class="font-mono text-xs text-[var(--muted-foreground)]">#FFFFFF</span>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-num-col="#FFFFFF" class="num-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#FFFFFF" title="Weiß"></button>
+              <button type="button" data-num-col="#FACC15" class="num-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#FACC15" title="Gold / Gelb"></button>
+              <button type="button" data-num-col="#F97316" class="num-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#F97316" title="Orange"></button>
+              <button type="button" data-num-col="#EF4444" class="num-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#EF4444" title="Rot"></button>
+              <button type="button" data-num-col="#4ADE80" class="num-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#4ADE80" title="Hellgrün"></button>
+              <button type="button" data-num-col="#38BDF8" class="num-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#38BDF8" title="Himmelblau"></button>
+              <button type="button" data-num-col="#111827" class="num-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#111827" title="Schwarz"></button>
+            </div>
+          </div>
+
+          <!-- Board Color Picker + Swatches -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="inputBoardColor" class="font-medium">Plattenfarbe</label>
+              <div class="flex items-center gap-1.5">
+                <input id="inputBoardColor" type="color" value="#2B303A" class="w-7 h-6 border border-[var(--border)] bg-transparent" />
+                <span id="hexBoardColor" class="font-mono text-xs text-[var(--muted-foreground)]">#2B303A</span>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-board-col="#2B303A" class="board-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#2B303A" title="Anthrazit"></button>
+              <button type="button" data-board-col="#111827" class="board-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#111827" title="Schwarz"></button>
+              <button type="button" data-board-col="#1F4E3D" class="board-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#1F4E3D" title="Waldgrün"></button>
+              <button type="button" data-board-col="#7C4D2B" class="board-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#7C4D2B" title="Holzbraun"></button>
+              <button type="button" data-board-col="#1D4ED8" class="board-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#1D4ED8" title="Blau"></button>
+              <button type="button" data-board-col="#E2E8F0" class="board-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#E2E8F0" title="Hellgrau / Weiß"></button>
+              <button type="button" data-board-col="#D6C7B2" class="board-swatch w-6 h-6 rounded-md border border-[var(--border)] cursor-pointer" style="background:#D6C7B2" title="Sand / Beige"></button>
+            </div>
+          </div>
+
+          <div id="numberDetailInputs" class="space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Startnummer</span>
+                <input id="inputStartNumber" type="number" min="0" max="999" step="1" value="1" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Farbschicht (mm)</span>
+                <input id="inputNumberDepth" type="number" min="0.2" max="1.8" step="0.1" value="0.6" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+            </div>
+
+            <!-- Optional multi-color number ranges -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <label for="inputColorRules" class="text-[var(--muted-foreground)]">Farb-Bereiche (optional)</label>
+                <div class="flex gap-1.5">
+                  <button id="btnRules4Groups" type="button" class="text-xs underline text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">4 Gruppen</button>
+                  <button id="btnRulesClear" type="button" class="text-xs underline text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Leeren</button>
+                </div>
+              </div>
+              <input id="inputColorRules" type="text" placeholder="z. B. 1-50:#FFFFFF, 51-100:#FACC15" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Print Bed Settings -->
+        <div class="space-y-2.5 pt-2 border-t border-[var(--border)]">
+          <div class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Druckbett</div>
+          <select id="selectBedPreset" class="w-full px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+            <option value="220x220" selected>Standard · 220 × 220 mm (Ender 3, Kobra …)</option>
+            <option value="180x180">Mini · 180 × 180 mm (Bambu A1 mini, Prusa Mini)</option>
+            <option value="250x210">Prusa · 250 × 210 mm (MK3S+ / MK4)</option>
+            <option value="256x256">Bambu Lab · 256 × 256 mm (A1 / P1S / X1C)</option>
+            <option value="300x300">Groß · 300 × 300 mm (CR-10 / Voron)</option>
+            <option value="custom">Eigene Maße eingeben …</option>
+          </select>
+          <div id="customBedInputs" class="hidden grid grid-cols-2 gap-2">
+            <label class="text-xs space-y-1">
+              <span class="text-[var(--muted-foreground)]">Breite X (mm)</span>
+              <input id="inputBedX" type="number" min="80" max="600" step="5" value="220" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs space-y-1">
+              <span class="text-[var(--muted-foreground)]">Tiefe Y (mm)</span>
+              <input id="inputBedY" type="number" min="80" max="600" step="5" value="220" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Key Fit Sliders -->
+        <div class="space-y-3 pt-2 border-t border-[var(--border)]">
+          <div class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Passung &amp; Abstände</div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between items-center gap-2 text-xs">
+              <label for="inputHoleClearance">Loch-Spiel (Toleranz)</label>
+              <span id="valHoleClearance" class="font-mono tabular-nums whitespace-nowrap shrink-0">+0,50 mm (Ø 18,26)</span>
+            </div>
+            <input id="inputHoleClearance" type="range" min="0" max="1.5" step="0.05" value="0.50" class="w-full" />
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between items-center gap-2 text-xs">
+              <label for="inputCanopyGap">Luft zwischen Kronen</label>
+              <span id="valCanopyGap" class="font-mono tabular-nums whitespace-nowrap shrink-0">2,50 mm</span>
+            </div>
+            <input id="inputCanopyGap" type="range" min="0" max="12" step="0.5" value="2.5" class="w-full" />
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between items-center gap-2 text-xs">
+              <label for="inputJointClearance">Verbinder-Spiel</label>
+              <span id="valJointClearance" class="font-mono tabular-nums whitespace-nowrap shrink-0">0,20 mm (normal)</span>
+            </div>
+            <input id="inputJointClearance" type="range" min="0.05" max="0.45" step="0.05" value="0.20" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Collapsible Expert / Measured Dimensions -->
+        <details class="pt-2 border-t border-[var(--border)] group">
+          <summary class="flex items-center justify-between cursor-pointer text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider select-none py-1">
+            <span>Figurenmaße &amp; Ständer-Details</span>
+            <span class="text-xs group-open:rotate-180 transition-transform">▾</span>
+          </summary>
+          <div class="mt-3 space-y-3">
+            <div class="grid grid-cols-3 gap-2">
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Sockel-Ø</span>
+                <input id="inputBaseDia" type="number" step="0.01" min="5" max="80" value="17.76" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Sockel-H</span>
+                <input id="inputBaseH" type="number" step="0.01" min="0.5" max="20" value="2.37" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Krone-Ø</span>
+                <input id="inputCanopyDia" type="number" step="0.01" min="5" max="120" value="26.57" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Loch-Tiefe (mm)</span>
+                <input id="inputPocketDepth" type="number" step="0.1" min="1.0" max="12.0" value="2.4" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Bodenstärke (mm)</span>
+                <input id="inputFloor" type="number" step="0.2" min="0.0" max="10.0" value="2.6" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Fase (mm)</span>
+                <input id="inputChamfer" type="number" step="0.1" min="0.0" max="2.0" value="0.5" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Rand (mm)</span>
+                <input id="inputOuterPad" type="number" step="0.5" min="0.0" max="20.0" value="2.0" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs space-y-1">
+                <span class="text-[var(--muted-foreground)] block">Ecken-R</span>
+                <input id="inputCornerR" type="number" step="0.5" min="0.0" max="15.0" value="4.0" class="w-full px-2 py-1 font-mono text-xs rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs cursor-pointer select-none">
+              <input id="chkThroughHole" type="checkbox" class="accent-[var(--primary)]" />
+              <span>Durchgangslöcher (ohne Boden – ohne Nummern)</span>
+            </label>
+
+            <button id="btnResetDefaults" type="button" class="w-full py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+              Auf Foto-Messwerte zurücksetzen
+            </button>
+          </div>
+        </details>
+
+        <!-- Warnings Box -->
+        <div id="warningsBox" class="hidden space-y-1.5 pt-2 border-t border-[var(--border)]"></div>
+      </aside>
+
+      <!-- Right Column: Interactive Preview + Tile List -->
+      <main class="space-y-4 min-w-0">
+        <!-- Preview Card -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <!-- Preview Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[var(--border)] text-xs">
+            <div class="flex items-center gap-1 bg-[var(--background)] p-0.5 rounded-lg border border-[var(--border)]">
+              <button id="btnView3D" class="px-2.5 py-1 rounded-md font-medium cursor-pointer transition">3D-Ansicht</button>
+              <button id="btnView2D" class="px-2.5 py-1 rounded-md font-medium cursor-pointer transition">2D-Bauplan</button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <input id="chkRealColors" type="checkbox" checked class="accent-[var(--primary)]" />
+                <span>Druckfarben</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <input id="chkShowTrees" type="checkbox" class="accent-[var(--primary)]" />
+                <span>Bäume</span>
+              </label>
+              <label id="explodeWrap" class="flex items-center gap-1.5">
+                <span class="text-[var(--muted-foreground)]">Teilung:</span>
+                <input id="inputExplode" type="range" min="0" max="24" step="1" value="10" class="w-20" />
+              </label>
+              <button id="btnResetCam" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="Ansicht zurücksetzen">Reset</button>
+            </div>
+          </div>
+
+          <!-- Canvas Container -->
+          <div class="relative w-full h-[380px] sm:h-[470px]">
+            <canvas id="previewCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+            <div id="canvasHint" class="pointer-events-none absolute bottom-2.5 left-3 text-xs text-[var(--muted-foreground)] bg-[var(--card)]/85 backdrop-blur px-2 py-1 rounded border border-[var(--border)]">
+              Ziehen zum Drehen · Scrollen zum Zoomen
+            </div>
+          </div>
+        </section>
+
+        <!-- Generated Tiles List -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold">Druckplatten &amp; Einzel-Downloads</h2>
+              <p class="text-xs text-[var(--muted-foreground)]"><strong>.3MF</strong> speichert Platte &amp; Zahlen als getrennte Farbkörper (direkt bereit für Bambu Studio, OrcaSlicer, PrusaSlicer &amp; Cura).</p>
+            </div>
+            <span id="manifoldBadge" class="text-xs font-medium px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--success)]">
+              ✓ Wasserdicht (Manifold)
+            </span>
+          </div>
+
+          <div id="tilesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // 1. Farben, Regeln & Vektor-Ziffern 0–9
+    // =========================================================================
+    function normalizeHex(col, fallback = "#FFFFFF") {
+      if (typeof col !== "string") return fallback;
+      const m = col.trim().match(/^#?([0-9a-fA-F]{6})$/);
+      return m ? ("#" + m[1].toUpperCase()) : fallback;
+    }
+
+    function parseColorRules(text) {
+      const rules = [];
+      if (!text || !text.trim()) return rules;
+      for (const tok of text.split(/[,;\n]+/)) {
+        const s = tok.trim();
+        if (!s || !s.includes(":")) continue;
+        const [rngPart, colPart] = s.split(":", 2);
+        const col = normalizeHex(colPart, "");
+        if (!col) continue;
+        const rp = rngPart.trim();
+        if (rp.includes("-")) {
+          const [a, b] = rp.split("-", 2).map(x => parseInt(x.trim(), 10));
+          if (Number.isFinite(a) && Number.isFinite(b)) rules.push([Math.min(a, b), Math.max(a, b), col]);
+        } else {
+          const n = parseInt(rp, 10);
+          if (Number.isFinite(n)) rules.push([n, n, col]);
+        }
+      }
+      return rules;
+    }
+
+    function resolveNumberColor(num, defaultCol, rules) {
+      for (const [lo, hi, col] of rules) {
+        if (num >= lo && num <= hi) return col;
+      }
+      return defaultCol;
+    }
+
+    const DIGIT_6_OUTER = [
+      [0.18, 0.00], [0.82, 0.00], [1.00, 0.18], [1.00, 0.68], [0.82, 0.86],
+      [0.24, 0.86], [0.24, 1.10], [0.30, 1.16], [0.70, 1.16], [0.76, 1.10],
+      [0.76, 1.04], [1.00, 1.04], [1.00, 1.22], [0.82, 1.40], [0.18, 1.40],
+      [0.00, 1.22], [0.00, 0.18],
+    ];
+    const DIGIT_6_ISLAND = [
+      [0.31, 0.24], [0.69, 0.24], [0.76, 0.31], [0.76, 0.55],
+      [0.69, 0.62], [0.31, 0.62], [0.24, 0.55], [0.24, 0.31],
+    ];
+
+    const DIGIT_GLYPHS = {
+      "0": {
+        w: 1.00,
+        outer: [
+          [0.18, 0.00], [0.82, 0.00], [1.00, 0.18], [1.00, 1.22],
+          [0.82, 1.40], [0.18, 1.40], [0.00, 1.22], [0.00, 0.18],
+        ],
+        islands: [[
+          [0.33, 0.25], [0.67, 0.25], [0.75, 0.33], [0.75, 1.07],
+          [0.67, 1.15], [0.33, 1.15], [0.25, 1.07], [0.25, 0.33],
+        ]],
+      },
+      "1": {
+        w: 0.68,
+        outer: [
+          [0.04, 0.00], [0.64, 0.00], [0.64, 0.22], [0.48, 0.22],
+          [0.48, 1.40], [0.26, 1.40], [0.04, 1.16], [0.04, 0.94],
+          [0.23, 1.10], [0.23, 0.22], [0.04, 0.22],
+        ],
+        islands: [],
+      },
+      "2": {
+        w: 1.00,
+        outer: [
+          [0.00, 0.00], [1.00, 0.00], [1.00, 0.24], [0.34, 0.24],
+          [1.00, 0.78], [1.00, 1.22], [0.82, 1.40], [0.18, 1.40],
+          [0.00, 1.22], [0.00, 1.00], [0.24, 1.00], [0.24, 1.10],
+          [0.31, 1.16], [0.69, 1.16], [0.75, 1.10], [0.75, 0.88],
+          [0.00, 0.26],
+        ],
+        islands: [],
+      },
+      "3": {
+        w: 1.00,
+        outer: [
+          [0.18, 0.00], [0.82, 0.00], [1.00, 0.18], [1.00, 0.56],
+          [0.92, 0.70], [1.00, 0.84], [1.00, 1.22], [0.82, 1.40],
+          [0.18, 1.40], [0.00, 1.22], [0.00, 1.04], [0.24, 1.04],
+          [0.24, 1.11], [0.30, 1.16], [0.69, 1.16], [0.75, 1.10],
+          [0.75, 0.88], [0.69, 0.82], [0.34, 0.82], [0.34, 0.58],
+          [0.69, 0.58], [0.75, 0.52], [0.75, 0.30], [0.69, 0.24],
+          [0.30, 0.24], [0.24, 0.29], [0.24, 0.36], [0.00, 0.36],
+          [0.00, 0.18],
+        ],
+        islands: [],
+      },
+      "4": {
+        w: 1.00,
+        outer: [
+          [0.58, 0.00], [0.82, 0.00], [0.82, 0.32], [1.00, 0.32],
+          [1.00, 0.56], [0.82, 0.56], [0.82, 1.40], [0.54, 1.40],
+          [0.00, 0.54], [0.00, 0.32], [0.58, 0.32],
+        ],
+        islands: [[[0.28, 0.56], [0.58, 0.56], [0.58, 1.04]]],
+      },
+      "5": {
+        w: 1.00,
+        outer: [
+          [0.18, 0.00], [0.82, 0.00], [1.00, 0.18], [1.00, 0.72],
+          [0.82, 0.90], [0.26, 0.90], [0.26, 1.16], [0.96, 1.16],
+          [0.96, 1.40], [0.02, 1.40], [0.02, 0.66], [0.69, 0.66],
+          [0.76, 0.59], [0.76, 0.31], [0.69, 0.24], [0.30, 0.24],
+          [0.24, 0.30], [0.24, 0.38], [0.00, 0.38], [0.00, 0.18],
+        ],
+        islands: [],
+      },
+      "6": { w: 1.00, outer: DIGIT_6_OUTER, islands: [DIGIT_6_ISLAND] },
+      "7": {
+        w: 1.00,
+        outer: [
+          [0.22, 0.00], [0.48, 0.00], [1.00, 1.16], [1.00, 1.40],
+          [0.00, 1.40], [0.00, 1.16], [0.72, 1.16],
+        ],
+        islands: [],
+      },
+      "8": {
+        w: 1.00,
+        outer: [
+          [0.18, 0.00], [0.82, 0.00], [1.00, 0.18], [1.00, 0.56],
+          [0.92, 0.70], [1.00, 0.84], [1.00, 1.22], [0.82, 1.40],
+          [0.18, 1.40], [0.00, 1.22], [0.00, 0.84], [0.08, 0.70],
+          [0.00, 0.56], [0.00, 0.18],
+        ],
+        islands: [
+          [
+            [0.31, 0.24], [0.69, 0.24], [0.76, 0.31], [0.76, 0.51],
+            [0.69, 0.58], [0.31, 0.58], [0.24, 0.51], [0.24, 0.31],
+          ],
+          [
+            [0.31, 0.82], [0.69, 0.82], [0.76, 0.89], [0.76, 1.09],
+            [0.69, 1.16], [0.31, 1.16], [0.24, 1.09], [0.24, 0.89],
+          ],
+        ],
+      },
+      "9": {
+        w: 1.00,
+        outer: DIGIT_6_OUTER.map(([x, y]) => [+(1.0 - x).toFixed(4), +(1.4 - y).toFixed(4)]),
+        islands: [DIGIT_6_ISLAND.map(([x, y]) => [+(1.0 - x).toFixed(4), +(1.4 - y).toFixed(4)])],
+      },
+    };
+
+    function buildNumberGlyphs2d(number, cx, cy, holeRadius) {
+      const text = String(number);
+      const gap = 0.22;
+      const chars = [...text].filter(ch => DIGIT_GLYPHS[ch]);
+      if (!chars.length) return [];
+
+      const totalW = chars.reduce((s, ch) => s + DIGIT_GLYPHS[ch].w, 0) + gap * (chars.length - 1);
+      const glyphH = 1.40;
+      const rSafe = Math.max(1.8, holeRadius - 1.6);
+      const cornerR = Math.hypot(totalW * 0.5, glyphH * 0.5);
+      const scaleCircle = (rSafe * 0.90) / cornerR;
+      const maxDigitH = Math.min(7.2, holeRadius * 0.85);
+      const scale = Math.min(scaleCircle, maxDigitH / glyphH);
+
+      const res = [];
+      let cursorX = -totalW * 0.5;
+      const offY = -glyphH * 0.5;
+      for (const ch of chars) {
+        const g = DIGIT_GLYPHS[ch];
+        const outer = g.outer.map(([x, y]) => [cx + (cursorX + x) * scale, cy + (offY + y) * scale]);
+        const islands = g.islands.map(isl => isl.map(([x, y]) => [cx + (cursorX + x) * scale, cy + (offY + y) * scale]));
+        res.push({ outer, islands });
+        cursorX += g.w + gap;
+      }
+      return res;
+    }
+
+    // =========================================================================
+    // 2. Exakte 2D Polygon-mit-Löchern Triangulation (Eberly + Ear-Clipping)
+    // =========================================================================
+    class Node {
+      constructor(vid, x, y) {
+        this.vid = vid;
+        this.x = x;
+        this.y = y;
+        this.prev = this;
+        this.next = this;
+        this.alive = true;
+      }
+    }
+
+    function cross(a, b, c) {
+      return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    }
+
+    function crossXY(ax, ay, bx, by, cx, cy) {
+      return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    }
+
+    function eqNode(a, b) {
+      return Math.abs(a.x - b.x) <= 1e-9 && Math.abs(a.y - b.y) <= 1e-9;
+    }
+
+    function pointInTriCCW(ax, ay, bx, by, cx, cy, px, py) {
+      return (
+        (bx - ax) * (py - ay) - (by - ay) * (px - ax) >= -1e-11 &&
+        (cx - bx) * (py - by) - (cy - by) * (px - bx) >= -1e-11 &&
+        (ax - cx) * (py - cy) - (ay - cy) * (px - cx) >= -1e-11
+      );
+    }
+
+    function locallyInside(a, b) {
+      if (cross(a.prev, a, a.next) >= 0) {
+        return cross(a, a.next, b) >= -1e-11 && cross(a.prev, a, b) >= -1e-11;
+      }
+      return cross(a, a.next, b) >= -1e-11 || cross(a.prev, a, b) >= -1e-11;
+    }
+
+    function sectorContainsSector(m, p) {
+      return locallyInside(m, p.prev) && locallyInside(m, p.next);
+    }
+
+    function buildRing(coords, baseVid, wantCCW) {
+      const n = coords.length;
+      let area2 = 0;
+      for (let i = 0; i < n; i++) {
+        const [x1, y1] = coords[i];
+        const [x2, y2] = coords[(i + 1) % n];
+        area2 += x1 * y2 - x2 * y1;
+      }
+      const reverse = (wantCCW && area2 < 0) || (!wantCCW && area2 > 0);
+      let first = null, last = null;
+      for (let k = 0; k < n; k++) {
+        const idx = reverse ? (n - 1 - k) : k;
+        const [x, y] = coords[idx];
+        const node = new Node(baseVid + idx, x, y);
+        if (!first) { first = last = node; }
+        else { last.next = node; node.prev = last; last = node; }
+      }
+      last.next = first;
+      first.prev = last;
+      return first;
+    }
+
+    function leftmostNode(start) {
+      let p = start, best = start;
+      do {
+        if (p.x < best.x || (p.x === best.x && p.y < best.y)) best = p;
+        p = p.next;
+      } while (p !== start);
+      return best;
+    }
+
+    function findHoleBridge(holeNode, outerNode) {
+      const hx = holeNode.x, hy = holeNode.y;
+      let qx = -Infinity, m = null, p = outerNode;
+      do {
+        const pn = p.next;
+        if (hy <= p.y && hy >= pn.y && pn.y !== p.y) {
+          const x = p.x + ((hy - p.y) * (pn.x - p.x)) / (pn.y - p.y);
+          if (x <= hx + 1e-11 && x > qx) {
+            qx = x;
+            m = p.x < pn.x ? p : pn;
+            if (Math.abs(x - hx) <= 1e-11) {
+              if (Math.abs(hy - p.y) <= 1e-11) return p;
+              if (Math.abs(hy - pn.y) <= 1e-11) return pn;
+            }
+          }
+        }
+        p = pn;
+      } while (p !== outerNode);
+
+      if (!m) {
+        let best = outerNode, bestD = Infinity;
+        p = outerNode;
+        do {
+          const d = (p.x - hx) ** 2 + (p.y - hy) ** 2;
+          if (d < bestD) { bestD = d; best = p; }
+          p = p.next;
+        } while (p !== outerNode);
+        return best;
+      }
+
+      const stop = m, mx = m.x, my = m.y;
+      let tanMin = Infinity;
+      let t0x, t0y, t1x, t1y, t2x, t2y;
+      if (crossXY(hx, hy, qx, hy, mx, my) >= 0) {
+        t0x = hx; t0y = hy; t1x = qx; t1y = hy; t2x = mx; t2y = my;
+      } else {
+        t0x = hx; t0y = hy; t1x = mx; t1y = my; t2x = qx; t2y = hy;
+      }
+
+      p = m;
+      do {
+        if (
+          hx >= p.x && p.x >= mx - 1e-11 &&
+          Math.abs(hx - p.x) > 1e-11 &&
+          pointInTriCCW(t0x, t0y, t1x, t1y, t2x, t2y, p.x, p.y)
+        ) {
+          const tan = Math.abs(hy - p.y) / (hx - p.x);
+          if (locallyInside(p, holeNode)) {
+            if (
+              tan < tanMin - 1e-12 ||
+              (Math.abs(tan - tanMin) <= 1e-12 &&
+                (p.x > m.x + 1e-11 || (Math.abs(p.x - m.x) <= 1e-11 && sectorContainsSector(m, p))))
+            ) { m = p; tanMin = tan; }
+          }
+        }
+        p = p.next;
+      } while (p !== stop);
+      return m;
+    }
+
+    function splitPolygon(a, b) {
+      const a2 = new Node(a.vid, a.x, a.y);
+      const b2 = new Node(b.vid, b.x, b.y);
+      const an = a.next, bp = b.prev;
+      a.next = b; b.prev = a;
+      a2.next = an; an.prev = a2;
+      b2.next = a2; a2.prev = b2;
+      bp.next = b2; b2.prev = bp;
+      return b2;
+    }
+
+    function removeNode(p) {
+      p.alive = false;
+      p.next.prev = p.prev;
+      p.prev.next = p.next;
+    }
+
+    function filterPoints(start, end) {
+      if (!start) return null;
+      if (!end) end = start;
+      let p = start, again;
+      do {
+        again = false;
+        if (eqNode(p, p.next) || (Math.abs(cross(p.prev, p, p.next)) <= 1e-11 && eqNode(p.prev, p.next))) {
+          removeNode(p);
+          p = end = p.prev;
+          if (p === p.next) break;
+          again = true;
+        } else { p = p.next; }
+      } while (again || p !== end);
+      return end;
+    }
+
+    function segmentsIntersect(p1, q1, p2, q2) {
+      const s = v => (v > 1e-11 ? 1 : v < -1e-11 ? -1 : 0);
+      return s(cross(p1, q1, p2)) !== s(cross(p1, q1, q2)) && s(cross(p2, q2, p1)) !== s(cross(p2, q2, q1));
+    }
+
+    function middleInside(a, b) {
+      let p = a, inside = false;
+      const px = (a.x + b.x) * 0.5, py = (a.y + b.y) * 0.5;
+      do {
+        const pn = p.next;
+        if (((p.y > py) !== (pn.y > py)) && pn.y !== p.y) {
+          const xInt = ((pn.x - p.x) * (py - p.y)) / (pn.y - p.y) + p.x;
+          if (px < xInt) inside = !inside;
+        }
+        p = pn;
+      } while (p !== a);
+      return inside;
+    }
+
+    function isValidDiagonal(a, b) {
+      if (a.next.vid === b.vid || a.prev.vid === b.vid) return false;
+      if (!locallyInside(a, b) || !locallyInside(b, a)) return false;
+      if (!middleInside(a, b)) return false;
+      let p = a;
+      do {
+        const pn = p.next;
+        if (!eqNode(p, a) && !eqNode(pn, a) && !eqNode(p, b) && !eqNode(pn, b) && segmentsIntersect(a, b, p, pn)) return false;
+        p = pn;
+      } while (p !== a);
+      return true;
+    }
+
+    function earcutLinked(start, triangles) {
+      const nodesAll = [];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      let p = start;
+      do {
+        nodesAll.push(p);
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+        p = p.next;
+      } while (p !== start);
+
+      const spanX = Math.max(1e-6, maxX - minX);
+      const spanY = Math.max(1e-6, maxY - minY);
+      const gridN = Math.max(4, Math.min(32, Math.floor(Math.sqrt(nodesAll.length))));
+      const invDx = gridN / spanX, invDy = gridN / spanY;
+      const grid = Array.from({ length: gridN * gridN }, () => []);
+
+      function cellIdx(x, y) {
+        let ix = Math.floor((x - minX) * invDx);
+        let iy = Math.floor((y - minY) * invDy);
+        if (ix < 0) ix = 0; else if (ix >= gridN) ix = gridN - 1;
+        if (iy < 0) iy = 0; else if (iy >= gridN) iy = gridN - 1;
+        return [ix, iy];
+      }
+
+      for (const nd of nodesAll) {
+        const [ix, iy] = cellIdx(nd.x, nd.y);
+        grid[iy * gridN + ix].push(nd);
+      }
+
+      function isEar(ear) {
+        const a = ear.prev, b = ear, c = ear.next;
+        if (cross(a, b, c) <= 1e-10) return false;
+        if (!locallyInside(a, c) || !locallyInside(c, a)) return false;
+        const ax = a.x, ay = a.y, bx = b.x, by = b.y, cx = c.x, cy = c.y;
+        const x0 = Math.min(ax, bx, cx), y0 = Math.min(ay, by, cy);
+        const x1 = Math.max(ax, bx, cx), y1 = Math.max(ay, by, cy);
+        const [ix0, iy0] = cellIdx(x0, y0);
+        const [ix1, iy1] = cellIdx(x1, y1);
+        for (let iy = iy0; iy <= iy1; iy++) {
+          const rowOff = iy * gridN;
+          for (let ix = ix0; ix <= ix1; ix++) {
+            const bucket = grid[rowOff + ix];
+            for (let k = 0; k < bucket.length; k++) {
+              const q = bucket[k];
+              if (!q.alive || q === a || q === b || q === c) continue;
+              const qx = q.x, qy = q.y;
+              if (qx < x0 - 1e-11 || qx > x1 + 1e-11 || qy < y0 - 1e-11 || qy > y1 + 1e-11) continue;
+              if (
+                (Math.abs(qx - ax) <= 1e-9 && Math.abs(qy - ay) <= 1e-9) ||
+                (Math.abs(qx - bx) <= 1e-9 && Math.abs(qy - by) <= 1e-9) ||
+                (Math.abs(qx - cx) <= 1e-9 && Math.abs(qy - cy) <= 1e-9)
+              ) continue;
+              if (pointInTriCCW(ax, ay, bx, by, cx, cy, qx, qy)) {
+                if (cross(q.prev, q, q.next) <= 1e-11) return false;
+              }
+            }
+          }
+        }
+        return true;
+      }
+
+      function clipLoop(ear, passNum) {
+        if (!ear) return;
+        let stop = ear;
+        while (ear.prev !== ear.next) {
+          const prevN = ear.prev, nextN = ear.next;
+          if (isEar(ear)) {
+            triangles.push([prevN.vid, ear.vid, nextN.vid]);
+            removeNode(ear);
+            ear = nextN.next;
+            stop = nextN.next;
+            continue;
+          }
+          ear = nextN;
+          if (ear === stop) {
+            if (passNum === 0) {
+              ear = filterPoints(ear);
+              if (ear && ear.prev !== ear.next) clipLoop(ear, 1);
+              return;
+            } else if (passNum === 1) {
+              let a = ear;
+              do {
+                let b = a.next.next;
+                while (b !== a.prev) {
+                  if (a.vid !== b.vid && isValidDiagonal(a, b)) {
+                    const c = splitPolygon(a, b);
+                    const [ix, iy] = cellIdx(c.x, c.y);
+                    grid[iy * gridN + ix].push(c);
+                    const c2 = c.next;
+                    const [ix2, iy2] = cellIdx(c2.x, c2.y);
+                    grid[iy2 * gridN + ix2].push(c2);
+                    clipLoop(filterPoints(a, a.next), 0);
+                    clipLoop(filterPoints(c, c.next), 0);
+                    return;
+                  }
+                  b = b.next;
+                }
+                a = a.next;
+              } while (a !== ear);
+              throw new Error("Triangulation fehlgeschlagen.");
+            }
+            return;
+          }
+        }
+      }
+      clipLoop(start, 0);
+    }
+
+    function triangulatePolygonWithHoles(outer, holes) {
+      let totalVerts = outer.length;
+      const outerRing = buildRing(outer, 0, true);
+      const holeQueue = [];
+      for (const hole of holes) {
+        const hRing = buildRing(hole, totalVerts, false);
+        totalVerts += hole.length;
+        holeQueue.push(leftmostNode(hRing));
+      }
+      holeQueue.sort((a, b) => (a.x - b.x) || (a.y - b.y));
+      for (const hLeft of holeQueue) {
+        const bridge = findHoleBridge(hLeft, outerRing);
+        splitPolygon(bridge, hLeft);
+      }
+      const triangles = [];
+      earcutLinked(outerRing, triangles);
+      return triangles;
+    }
+
+    // =========================================================================
+    // 3. Layout-Planer, Teilung & Schwalbenschwanz-Geometrie
+    // =========================================================================
+    function derivedMetrics(cfg) {
+      const holeDiameter = cfg.baseDiameter + cfg.holeClearance;
+      const holeRadius = holeDiameter * 0.5;
+      const isThrough = cfg.throughHole || cfg.floorThickness <= 1e-6;
+      const boardHeight = isThrough ? Math.max(2.0, cfg.pocketDepth) : (cfg.floorThickness + cfg.pocketDepth);
+      const maxCh = isThrough ? Math.max(0, boardHeight - 0.6) : Math.max(0, cfg.pocketDepth - 0.4);
+      const effectiveChamfer = cfg.holeChamfer > 0 ? Math.min(cfg.holeChamfer, maxCh) : 0;
+      const topHoleRadius = holeRadius + effectiveChamfer;
+      const minPitch = holeDiameter + 2 * effectiveChamfer + 1.6;
+      const pitch = Math.max(cfg.canopyDiameter + cfg.canopyGap, minPitch);
+      const usableBedX = Math.max(40, cfg.bedX - cfg.bedMargin);
+      const usableBedY = Math.max(40, cfg.bedY - cfg.bedMargin);
+
+      let effectiveNumberDepth = 0;
+      if (!isThrough && cfg.numberStyle !== "none" && cfg.numberDepth > 0) {
+        if (cfg.numberStyle === "inlay" || cfg.numberStyle === "engraved") {
+          effectiveNumberDepth = Math.max(0, Math.min(cfg.numberDepth, cfg.floorThickness - 0.6));
+        } else if (cfg.numberStyle === "embossed") {
+          effectiveNumberDepth = Math.max(0, Math.min(cfg.numberDepth, cfg.pocketDepth - 0.6));
+        }
+      }
+
+      return {
+        holeDiameter, holeRadius, isThrough, boardHeight,
+        effectiveChamfer, topHoleRadius, minPitch, pitch,
+        usableBedX, usableBedY, effectiveNumberDepth
+      };
+    }
+
+    function chooseGrid(holes, manualCols, bedX, bedY) {
+      if (manualCols && manualCols >= 1) {
+        const cols = Math.min(manualCols, holes);
+        return [cols, Math.ceil(holes / cols)];
+      }
+      let bestCols = Math.ceil(Math.sqrt(holes));
+      let bestRows = Math.ceil(holes / bestCols);
+      let bestScore = (bestCols * bestRows - holes) * 2.5 + Math.abs(bestCols - bestRows);
+      for (let c = 1; c <= holes; c++) {
+        const r = Math.ceil(holes / c);
+        const aspect = Math.max(c, r) / Math.max(1, Math.min(c, r));
+        if (aspect > 1.75 && holes > 3) continue;
+        const score = (c * r - holes) * 2.5 + Math.abs(c - r);
+        if (score < bestScore - 1e-9) { bestScore = score; bestCols = c; bestRows = r; }
+      }
+      if ((bedX >= bedY && bestCols < bestRows) || (bedY > bedX && bestCols > bestRows)) return [bestRows, bestCols];
+      return [bestCols, bestRows];
+    }
+
+    function distributeCounts(total, parts) {
+      const base = Math.floor(total / parts);
+      const rem = total % parts;
+      return Array.from({ length: parts }, (_, i) => base + (i < rem ? 1 : 0));
+    }
+
+    function computeDovetailPositions(count, origin, pitch) {
+      if (count <= 1) return [origin + 0.5 * pitch];
+      if (count === 2) return [origin + 1.0 * pitch];
+      if (count <= 5) return [origin + 1.0 * pitch, origin + (count - 1) * pitch];
+      return [origin + 1.0 * pitch, origin + Math.floor(count / 2) * pitch, origin + (count - 1) * pitch];
+    }
+
+    function safeDovetailSpec(cfg, m, edgeCellCount) {
+      const p = m.pitch, rTop = m.topHoleRadius, minWall = 1.4;
+      let depth = 6.5, neck = 6.6, head = 10.0, clip = 0.5;
+      if (edgeCellCount <= 1) {
+        const avail = p * 0.5 - rTop - minWall;
+        const scale = Math.min(1.0, Math.max(0.35, avail / depth));
+        depth = Math.max(2.2, depth * scale);
+        neck = Math.max(4.2, neck * scale);
+        head = Math.max(neck + 1.6, head * scale);
+        clip = Math.min(clip, 0.35);
+      } else {
+        for (const f of [1.0, 0.9, 0.8, 0.7, 0.6, 0.5]) {
+          const dTry = depth * f, hTry = head * f;
+          const dx = Math.max(0, p * 0.5 - dTry), dy = Math.max(0, p * 0.5 - hTry * 0.5);
+          if (Math.hypot(dx, dy) >= rTop + minWall) {
+            depth = dTry; neck = Math.max(4.0, neck * f); head = Math.max(neck + 1.5, hTry); clip = Math.min(clip, depth * 0.12);
+            break;
+          }
+        }
+      }
+      return { depth, neck, head, tipClip: clip, clearance: cfg.jointClearance, seamGap: 0.10 };
+    }
+
+    function dovetailProfileLocal(spec, isMale) {
+      const L = spec.depth, a = spec.neck * 0.5, b = spec.head * 0.5, g = spec.seamGap * 0.5, tol = spec.clearance;
+      const slope = (b - a) / L, flankLen = Math.hypot(L, b - a);
+      if (isMale) {
+        const yWall = a + slope * (-g) - (tol * flankLen) / L;
+        const xTip = L - tol;
+        const yTip = a + slope * xTip - (tol * flankLen) / L;
+        const vTip = xTip + g;
+        const c = Math.min(spec.tipClip, Math.max(0, (vTip - 0.5) * 0.35), Math.max(0, (yTip - yWall) * 0.5));
+        if (c > 0.05) {
+          const xBefore = xTip - c;
+          const yBefore = a + slope * xBefore - (tol * flankLen) / L;
+          const vBefore = xBefore + g;
+          const yFlat = yTip - c;
+          return [[-yWall, 0], [-yBefore, vBefore], [-yFlat, vTip], [yFlat, vTip], [yBefore, vBefore], [yWall, 0]];
+        }
+        return [[-yWall, 0], [-yTip, vTip], [yTip, vTip], [yWall, 0]];
+      }
+      const yWall = a + slope * g;
+      return [[-yWall, 0], [-b, -(L - g)], [b, -(L - g)], [yWall, 0]];
+    }
+
+    function buildTileOuterPolygon(tile, cfg) {
+      const g = 0.05;
+      const x0 = tile.x0 + (tile.hasLeft ? g : 0), x1 = tile.x1 - (tile.hasRight ? g : 0);
+      const y0 = tile.y0 + (tile.hasBottom ? g : 0), y1 = tile.y1 - (tile.hasTop ? g : 0);
+      const maxR = Math.min(cfg.cornerRadius, (x1 - x0) * 0.2, (y1 - y0) * 0.2);
+      const rBL = (!tile.hasLeft && !tile.hasBottom) ? maxR : 0;
+      const rBR = (!tile.hasRight && !tile.hasBottom) ? maxR : 0;
+      const rTR = (!tile.hasRight && !tile.hasTop) ? maxR : 0;
+      const rTL = (!tile.hasLeft && !tile.hasTop) ? maxR : 0;
+      const pts = [];
+      const addPt = (px, py) => {
+        if (pts.length > 0) {
+          const l = pts[pts.length - 1];
+          if (Math.abs(l[0] - px) <= 1e-9 && Math.abs(l[1] - py) <= 1e-9) return;
+        }
+        pts.push([px, py]);
+      };
+      const addArc = (cx, cy, r, a0, a1) => {
+        for (let i = 0; i <= 8; i++) {
+          const ang = a0 + ((a1 - a0) * i) / 8;
+          addPt(cx + r * Math.cos(ang), cy + r * Math.sin(ang));
+        }
+      };
+
+      addPt(rBL > 0 ? x0 + rBL : x0, y0);
+      if (tile.bottomSocketsX.length) {
+        const prof = dovetailProfileLocal(tile.dovetailY, false);
+        for (const cx of [...tile.bottomSocketsX].sort((a, b) => a - b)) for (const [u, v] of prof) addPt(cx + u, y0 - v);
+      }
+      if (rBR > 0) addArc(x1 - rBR, y0 + rBR, rBR, -Math.PI * 0.5, 0); else addPt(x1, y0);
+
+      if (tile.rightTabsY.length) {
+        const prof = dovetailProfileLocal(tile.dovetailX, true);
+        for (const cy of [...tile.rightTabsY].sort((a, b) => a - b)) for (const [u, v] of prof) addPt(x1 + v, cy + u);
+      }
+      if (rTR > 0) addArc(x1 - rTR, y1 - rTR, rTR, 0, Math.PI * 0.5); else addPt(x1, y1);
+
+      if (tile.topTabsX.length) {
+        const prof = dovetailProfileLocal(tile.dovetailY, true);
+        for (const cx of [...tile.topTabsX].sort((a, b) => b - a)) for (const [u, v] of prof) addPt(cx - u, y1 + v);
+      }
+      if (rTL > 0) addArc(x0 + rTL, y1 - rTL, rTL, Math.PI * 0.5, Math.PI); else addPt(x0, y1);
+
+      if (tile.leftSocketsY.length) {
+        const prof = dovetailProfileLocal(tile.dovetailX, false);
+        for (const cy of [...tile.leftSocketsY].sort((a, b) => b - a)) for (const [u, v] of prof) addPt(x0 - v, cy - u);
+      }
+      if (rBL > 0) addArc(x0 + rBL, y0 + rBL, rBL, Math.PI, Math.PI * 1.5);
+
+      if (pts.length > 1) {
+        const f = pts[0], l = pts[pts.length - 1];
+        if (Math.abs(f[0] - l[0]) <= 1e-9 && Math.abs(f[1] - l[1]) <= 1e-9) pts.pop();
+      }
+      return pts;
+    }
+
+    function planBoard(cfg) {
+      const m = derivedMetrics(cfg);
+      const warnings = [];
+      const defaultNumCol = normalizeHex(cfg.numberColor, "#FFFFFF");
+      const boardCol = normalizeHex(cfg.boardColor, "#2B303A");
+      const rules = parseColorRules(cfg.colorRules);
+
+      let totalHoles, cols, rows, colSplits, rowSplits, nx, ny;
+      if (cfg.testPiece) {
+        cols = 2; rows = 2; totalHoles = 4; colSplits = [1, 1]; rowSplits = [2]; nx = 2; ny = 1;
+      } else {
+        totalHoles = cfg.holes;
+        [cols, rows] = chooseGrid(totalHoles, cfg.manualCols, m.usableBedX, m.usableBedY);
+        nx = 1;
+        while (true) {
+          colSplits = distributeCounts(cols, nx);
+          const dtX = safeDovetailSpec(cfg, m, Math.max(1, rows));
+          let maxW = 0;
+          for (let tx = 0; tx < nx; tx++) {
+            let w = colSplits[tx] * m.pitch;
+            if (tx === 0) w += cfg.outerPadding;
+            if (tx === nx - 1) w += cfg.outerPadding;
+            if (tx < nx - 1) w += dtX.depth;
+            if (w > maxW) maxW = w;
+          }
+          if (maxW <= m.usableBedX + 1e-6 || nx >= cols) break;
+          nx++;
+        }
+        ny = 1;
+        while (true) {
+          rowSplits = distributeCounts(rows, ny);
+          const dtY = safeDovetailSpec(cfg, m, Math.max(...colSplits));
+          let maxH = 0;
+          for (let ty = 0; ty < ny; ty++) {
+            let h = rowSplits[ty] * m.pitch;
+            if (ty === 0) h += cfg.outerPadding;
+            if (ty === ny - 1) h += cfg.outerPadding;
+            if (ty < ny - 1) h += dtY.depth;
+            if (h > maxH) maxH = h;
+          }
+          if (maxH <= m.usableBedY + 1e-6 || ny >= rows) break;
+          ny++;
+        }
+      }
+
+      const cellNumbers = new Map();
+      let nextNum = cfg.startNumber;
+      if (cfg.testPiece) {
+        for (let r = rows - 1; r >= 0; r--) for (let c = 0; c < cols; c++) cellNumbers.set(`${c},${r}`, nextNum++);
+      } else {
+        const fullRows = Math.floor(totalHoles / cols);
+        const rem = totalHoles % cols;
+        for (let idxTop = 0; idxTop < fullRows; idxTop++) {
+          const r = rows - 1 - idxTop;
+          for (let c = 0; c < cols; c++) cellNumbers.set(`${c},${r}`, nextNum++);
+        }
+        if (rem > 0) {
+          const cStart = Math.floor((cols - rem) / 2);
+          for (let c = cStart; c < cStart + rem; c++) cellNumbers.set(`${c},0`, nextNum++);
+        }
+      }
+
+      const p = m.pitch;
+      const totalWidth = cols * p + 2 * cfg.outerPadding;
+      const totalHeight = rows * p + 2 * cfg.outerPadding;
+      const colOffsets = [0]; for (const cnt of colSplits) colOffsets.push(colOffsets[colOffsets.length - 1] + cnt);
+      const rowOffsets = [0]; for (const cnt of rowSplits) rowOffsets.push(rowOffsets[rowOffsets.length - 1] + cnt);
+
+      const usedNumColors = new Set();
+      const tiles = [];
+      for (let ty = 0; ty < ny; ty++) {
+        const r0 = rowOffsets[ty], rc = rowSplits[ty];
+        const y0 = ty === 0 ? -cfg.outerPadding : r0 * p;
+        const y1 = ty === ny - 1 ? rows * p + cfg.outerPadding : (r0 + rc) * p;
+        const hasBottom = ty > 0, hasTop = ty < ny - 1;
+        const dtX = safeDovetailSpec(cfg, m, rc);
+        const tabsY = computeDovetailPositions(rc, r0 * p, p);
+
+        for (let tx = 0; tx < nx; tx++) {
+          const c0 = colOffsets[tx], cc = colSplits[tx];
+          const x0 = tx === 0 ? -cfg.outerPadding : c0 * p;
+          const x1 = tx === nx - 1 ? cols * p + cfg.outerPadding : (c0 + cc) * p;
+          const hasLeft = tx > 0, hasRight = tx < nx - 1;
+          const dtY = safeDovetailSpec(cfg, m, cc);
+          const tabsX = computeDovetailPositions(cc, c0 * p, p);
+
+          const holes = [];
+          const tileNumColors = new Set();
+          for (let r = r0 + rc - 1; r >= r0; r--) {
+            for (let c = c0; c < c0 + cc; c++) {
+              const key = `${c},${r}`;
+              if (cellNumbers.has(key)) {
+                const num = cellNumbers.get(key);
+                const col = resolveNumberColor(num, defaultNumCol, rules);
+                holes.push({ x: (c + 0.5) * p, y: (r + 0.5) * p, num, color: col });
+                if (m.effectiveNumberDepth > 0) {
+                  usedNumColors.add(col);
+                  tileNumColors.add(col);
+                }
+              }
+            }
+          }
+
+          const tile = {
+            tx, ty, nx, ny, colStart: c0, colCount: cc, rowStart: r0, rowCount: rc,
+            x0, x1, y0, y1, hasLeft, hasRight, hasBottom, hasTop,
+            holes,
+            tileNumColors: [...tileNumColors],
+            rightTabsY: hasRight ? tabsY : [],
+            leftSocketsY: hasLeft ? tabsY : [],
+            topTabsX: hasTop ? tabsX : [],
+            bottomSocketsX: hasBottom ? tabsX : [],
+            dovetailX: dtX,
+            dovetailY: dtY,
+          };
+
+          tile.outerPoly = buildTileOuterPolygon(tile, cfg);
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (const [px, py] of tile.outerPoly) {
+            if (px < minX) minX = px; if (px > maxX) maxX = px;
+            if (py < minY) minY = py; if (py > maxY) maxY = py;
+          }
+          tile.bboxX = maxX - minX;
+          tile.bboxY = maxY - minY;
+          tile.fitsBed =
+            (tile.bboxX <= m.usableBedX + 1e-6 && tile.bboxY <= m.usableBedY + 1e-6) ||
+            (tile.bboxY <= m.usableBedX + 1e-6 && tile.bboxX <= m.usableBedY + 1e-6);
+
+          const areaPoly = (x1 - x0) * (y1 - y0);
+          const holeVol = holes.length * Math.PI * m.holeRadius * m.holeRadius * (m.isThrough ? m.boardHeight : cfg.pocketDepth);
+          const volCm3 = Math.max(0.5, (areaPoly * m.boardHeight - holeVol) / 1000);
+          tile.estPlaGrams = Math.round(volCm3 * 1.24 * 0.55 * 10) / 10;
+
+          tile.numRange = holes.length ? `Nr. ${Math.min(...holes.map(h => h.num))}–${Math.max(...holes.map(h => h.num))}` : "—";
+
+          if (cfg.testPiece) {
+            tile.name = tx === 0 ? "teststueck_A_stecker" : "teststueck_B_buchse";
+            tile.label = tx === 0 ? "Teil A (Stecker)" : "Teil B (Buchse)";
+          } else if (nx === 1 && ny === 1) {
+            tile.name = `baum_staender_${totalHoles}_komplett`;
+            tile.label = "Komplettplatte";
+          } else {
+            tile.name = `baum_staender_${totalHoles}_teil_R${ty + 1}_C${tx + 1}`;
+            tile.label = `R${ty + 1}-C${tx + 1}`;
+          }
+
+          if (!tile.fitsBed) {
+            warnings.push(`Platte ${tile.label} (${tile.bboxX.toFixed(1)} × ${tile.bboxY.toFixed(1)} mm) ist größer als das nutzbare Druckbett (${m.usableBedX.toFixed(0)} × ${m.usableBedY.toFixed(0)} mm).`);
+          }
+          tiles.push(tile);
+        }
+      }
+
+      if (cfg.canopyDiameter + cfg.canopyGap < m.minPitch - 1e-6) {
+        warnings.push(`Mittenabstand wurde automatisch auf ${m.pitch.toFixed(2)} mm angehoben, damit genug Wandstärke zwischen den Löchern bleibt.`);
+      }
+      if (m.isThrough && cfg.numberStyle !== "none") {
+        warnings.push("Durchgangslöcher haben keinen Boden – die Nummerierung innen ist daher deaktiviert.");
+      }
+
+      return {
+        cfg, m, totalHoles, cols, rows, nx, ny, totalWidth, totalHeight, tiles, warnings,
+        boardColor: boardCol, usedNumColors: [...usedNumColors]
+      };
+    }
+
+    // =========================================================================
+    // 4. Wasserdichte 3D-Meshes (Einzel-STL & Mehrfarb-3MF), Binary-STL & ZIP
+    // =========================================================================
+    function addExtrudedDigitSolid(verts, tris, dOuter, dIslands, zBot, zTop) {
+      const nDo = dOuter.length;
+      const faceTris = triangulatePolygonWithHoles(dOuter, dIslands);
+
+      const outerBotStart = verts.length;
+      for (const [x, y] of dOuter) verts.push([x, y, zBot]);
+      const outerTopStart = verts.length;
+      for (const [x, y] of dOuter) verts.push([x, y, zTop]);
+
+      const islBotStarts = [], islTopStarts = [], isl2dOffsets = [];
+      let cur = nDo;
+      for (const isl of dIslands) {
+        isl2dOffsets.push(cur);
+        cur += isl.length;
+        const ib = verts.length; islBotStarts.push(ib);
+        for (const [x, y] of isl) verts.push([x, y, zBot]);
+        const it = verts.length; islTopStarts.push(it);
+        for (const [x, y] of isl) verts.push([x, y, zTop]);
+      }
+
+      const mapTop = vid => {
+        if (vid < nDo) return outerTopStart + vid;
+        for (let i = 0; i < isl2dOffsets.length; i++) {
+          const off = isl2dOffsets[i], len = dIslands[i].length;
+          if (vid >= off && vid < off + len) return islTopStarts[i] + (vid - off);
+        }
+        throw new Error("Bad top vid");
+      };
+      const mapBot = vid => {
+        if (vid < nDo) return outerBotStart + vid;
+        for (let i = 0; i < isl2dOffsets.length; i++) {
+          const off = isl2dOffsets[i], len = dIslands[i].length;
+          if (vid >= off && vid < off + len) return islBotStarts[i] + (vid - off);
+        }
+        throw new Error("Bad bot vid");
+      };
+
+      for (const [a, b, c] of faceTris) {
+        tris.push([mapTop(a), mapTop(b), mapTop(c)]);
+        tris.push([mapBot(a), mapBot(c), mapBot(b)]);
+      }
+
+      for (let i = 0; i < nDo; i++) {
+        const j = (i + 1) % nDo;
+        const b0 = outerBotStart + i, b1 = outerBotStart + j;
+        const t0 = outerTopStart + i, t1 = outerTopStart + j;
+        tris.push([b0, b1, t1], [b0, t1, t0]);
+      }
+
+      for (let iIdx = 0; iIdx < dIslands.length; iIdx++) {
+        const nIs = dIslands[iIdx].length;
+        const ib = islBotStarts[iIdx], it = islTopStarts[iIdx];
+        for (let i = 0; i < nIs; i++) {
+          const j = (i + 1) % nIs;
+          tris.push([it + i, it + j, ib + j], [it + i, ib + j, ib + i]);
+        }
+      }
+    }
+
+    function addNumberedPocketFloor(verts, tris, circlePts2d, circleBotStart, hx, hy, number, rHole, zFloor, mode, depth) {
+      const nSeg = circlePts2d.length;
+      const glyphs = (mode !== "flat" && depth > 1e-6) ? buildNumberGlyphs2d(number, hx, hy, rHole) : [];
+      if (!glyphs.length) {
+        const cIdx = verts.length;
+        verts.push([hx, hy, zFloor]);
+        for (let i = 0; i < nSeg; i++) tris.push([cIdx, circleBotStart + i, circleBotStart + ((i + 1) % nSeg)]);
+        return;
+      }
+
+      const engraved = (mode === "engraved");
+      const zGlyph = engraved ? (zFloor - depth) : (zFloor + depth);
+      const digitOuters2d = glyphs.map(g => g.outer);
+      const floorTris2d = triangulatePolygonWithHoles(circlePts2d, digitOuters2d);
+
+      const outerFloorStarts = [], outerGlyphStarts = [], outer2dOffsets = [];
+      let cur2d = nSeg;
+      for (const dOuter of digitOuters2d) {
+        outer2dOffsets.push(cur2d);
+        cur2d += dOuter.length;
+        const fStart = verts.length; outerFloorStarts.push(fStart);
+        for (const [x, y] of dOuter) verts.push([x, y, zFloor]);
+        const gStart = verts.length; outerGlyphStarts.push(gStart);
+        for (const [x, y] of dOuter) verts.push([x, y, zGlyph]);
+      }
+
+      const mapFloorVid = vid => {
+        if (vid < nSeg) return circleBotStart + vid;
+        for (let d = 0; d < outer2dOffsets.length; d++) {
+          const off = outer2dOffsets[d], len = digitOuters2d[d].length;
+          if (vid >= off && vid < off + len) return outerFloorStarts[d] + (vid - off);
+        }
+        throw new Error("Bad floor vid");
+      };
+      for (const [a, b, c] of floorTris2d) tris.push([mapFloorVid(a), mapFloorVid(b), mapFloorVid(c)]);
+
+      for (let dIdx = 0; dIdx < glyphs.length; dIdx++) {
+        const { outer: dOuter, islands: dIslands } = glyphs[dIdx];
+        const nDo = dOuter.length, fStart = outerFloorStarts[dIdx], gStart = outerGlyphStarts[dIdx];
+        for (let i = 0; i < nDo; i++) {
+          const j = (i + 1) % nDo;
+          tris.push([fStart + i, fStart + j, gStart + j], [fStart + i, gStart + j, gStart + i]);
+        }
+
+        const islGlyphStarts = [], islFloorStarts = [], isl2dOffsets = [];
+        let curG = nDo;
+        for (const isl of dIslands) {
+          isl2dOffsets.push(curG); curG += isl.length;
+          const ig = verts.length; islGlyphStarts.push(ig);
+          for (const [x, y] of isl) verts.push([x, y, zGlyph]);
+          const ifl = verts.length; islFloorStarts.push(ifl);
+          for (const [x, y] of isl) verts.push([x, y, zFloor]);
+        }
+
+        const glyphTris2d = triangulatePolygonWithHoles(dOuter, dIslands);
+        const mapGlyphVid = vid => {
+          if (vid < nDo) return gStart + vid;
+          for (let i = 0; i < isl2dOffsets.length; i++) {
+            const off = isl2dOffsets[i], len = dIslands[i].length;
+            if (vid >= off && vid < off + len) return islGlyphStarts[i] + (vid - off);
+          }
+          throw new Error("Bad glyph vid");
+        };
+        for (const [a, b, c] of glyphTris2d) tris.push([mapGlyphVid(a), mapGlyphVid(b), mapGlyphVid(c)]);
+
+        for (let iIdx = 0; iIdx < dIslands.length; iIdx++) {
+          const isl = dIslands[iIdx], nIs = isl.length;
+          const ig = islGlyphStarts[iIdx], ifl = islFloorStarts[iIdx];
+          for (let i = 0; i < nIs; i++) {
+            const j = (i + 1) % nIs;
+            tris.push([ig + i, ig + j, ifl + j], [ig + i, ifl + j, ifl + i]);
+          }
+          const islTris = triangulatePolygonWithHoles(isl, []);
+          for (const [a, b, c] of islTris) tris.push([ifl + a, ifl + b, ifl + c]);
+        }
+      }
+    }
+
+    function buildBoardBodyMesh(outerShifted, holesShifted, cfg, m, pocketFloorMode, pocketFloorDepth) {
+      const nOuter = outerShifted.length, nSeg = 48;
+      const H = m.boardHeight, chamfer = m.effectiveChamfer;
+      const rHole = m.holeRadius, rTop = m.topHoleRadius;
+      const through = m.isThrough, zFloor = through ? 0 : cfg.floorThickness, zChamferBot = H - chamfer;
+
+      const cosA = new Float64Array(nSeg), sinA = new Float64Array(nSeg);
+      for (let i = 0; i < nSeg; i++) { const a = (2 * Math.PI * i) / nSeg; cosA[i] = Math.cos(a); sinA[i] = Math.sin(a); }
+
+      const topHoles2d = [], botHoles2d = [];
+      for (const h of holesShifted) {
+        const th = [], bh = [];
+        for (let i = 0; i < nSeg; i++) { th.push([h.x + rTop * cosA[i], h.y + rTop * sinA[i]]); bh.push([h.x + rHole * cosA[i], h.y + rHole * sinA[i]]); }
+        topHoles2d.push(th); botHoles2d.push(bh);
+      }
+
+      const topTris2d = triangulatePolygonWithHoles(outerShifted, topHoles2d);
+      const botTris2d = triangulatePolygonWithHoles(outerShifted, through ? botHoles2d : []);
+
+      const verts = [], tris = [];
+      const outerBotStart = verts.length; for (const [x, y] of outerShifted) verts.push([x, y, 0]);
+      const outerTopStart = verts.length; for (const [x, y] of outerShifted) verts.push([x, y, H]);
+
+      const holeTopStarts = [], holeMidStarts = [], holeBotStarts = [];
+      for (let hIdx = 0; hIdx < holesShifted.length; hIdx++) {
+        const tS = verts.length; holeTopStarts.push(tS);
+        for (const [x, y] of topHoles2d[hIdx]) verts.push([x, y, H]);
+        if (chamfer > 0) {
+          const mS = verts.length; holeMidStarts.push(mS);
+          for (const [x, y] of botHoles2d[hIdx]) verts.push([x, y, zChamferBot]);
+        } else holeMidStarts.push(tS);
+        const bS = verts.length; holeBotStarts.push(bS);
+        for (const [x, y] of botHoles2d[hIdx]) verts.push([x, y, zFloor]);
+      }
+
+      const mapTop = vid => vid < nOuter ? outerTopStart + vid : holeTopStarts[Math.floor((vid - nOuter) / nSeg)] + ((vid - nOuter) % nSeg);
+      const mapBot = vid => vid < nOuter ? outerBotStart + vid : holeBotStarts[Math.floor((vid - nOuter) / nSeg)] + ((vid - nOuter) % nSeg);
+
+      for (const [a, b, c] of topTris2d) tris.push([mapTop(a), mapTop(b), mapTop(c)]);
+      for (const [a, b, c] of botTris2d) tris.push([mapBot(a), mapBot(c), mapBot(b)]);
+      for (let i = 0; i < nOuter; i++) {
+        const j = (i + 1) % nOuter;
+        tris.push([outerBotStart + i, outerBotStart + j, outerTopStart + j], [outerBotStart + i, outerTopStart + j, outerTopStart + i]);
+      }
+
+      for (let hIdx = 0; hIdx < holesShifted.length; hIdx++) {
+        const h = holesShifted[hIdx];
+        const tS = holeTopStarts[hIdx], mS = holeMidStarts[hIdx], bS = holeBotStarts[hIdx];
+        if (chamfer > 0) {
+          for (let i = 0; i < nSeg; i++) { const j = (i + 1) % nSeg; tris.push([tS + i, tS + j, mS + j], [tS + i, mS + j, mS + i]); }
+        }
+        for (let i = 0; i < nSeg; i++) { const j = (i + 1) % nSeg; tris.push([mS + i, mS + j, bS + j], [mS + i, bS + j, bS + i]); }
+        if (!through) {
+          addNumberedPocketFloor(verts, tris, botHoles2d[hIdx], bS, h.x, h.y, h.num, rHole, zFloor, pocketFloorMode, pocketFloorDepth);
+        }
+      }
+      return { verts, tris };
+    }
+
+    function centeredTileCoords(tile) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of tile.outerPoly) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+      const cxOff = (minX + maxX) * 0.5, cyOff = (minY + maxY) * 0.5;
+      return {
+        outerShifted: tile.outerPoly.map(([x, y]) => [x - cxOff, y - cyOff]),
+        holesShifted: tile.holes.map(h => ({ x: h.x - cxOff, y: h.y - cyOff, num: h.num, color: h.color })),
+      };
+    }
+
+    function buildTileMesh(tile, cfg, m) {
+      const { outerShifted, holesShifted } = centeredTileCoords(tile);
+      const numDepth = m.effectiveNumberDepth;
+      const mode = (m.isThrough || numDepth <= 1e-6 || cfg.numberStyle === "none")
+        ? "flat"
+        : (cfg.numberStyle === "embossed" ? "embossed" : "engraved");
+      return buildBoardBodyMesh(outerShifted, holesShifted, cfg, m, mode, numDepth);
+    }
+
+    function buildTileMulticolorParts(tile, cfg, m) {
+      const { outerShifted, holesShifted } = centeredTileCoords(tile);
+      const boardCol = normalizeHex(cfg.boardColor, "#2B303A");
+      const numDepth = m.effectiveNumberDepth;
+      const zFloor = cfg.floorThickness;
+      const eps = 0.005;
+
+      if (m.isThrough || numDepth <= 1e-6 || cfg.numberStyle === "none") {
+        return [{ name: "Platte", color: boardCol, mesh: buildBoardBodyMesh(outerShifted, holesShifted, cfg, m, "flat", 0) }];
+      }
+
+      let cavityDepth = 0, boardMode = "flat", zNumBot = 0, zNumTop = 0;
+      if (cfg.numberStyle === "inlay") {
+        cavityDepth = numDepth;
+        boardMode = "engraved";
+        zNumBot = zFloor - cavityDepth + eps;
+        zNumTop = zFloor;
+      } else if (cfg.numberStyle === "engraved") {
+        const inlayThick = Math.min(0.40, Math.max(0.20, numDepth * 0.5));
+        const maxCut = Math.max(numDepth, cfg.floorThickness - 0.60);
+        cavityDepth = Math.min(numDepth + inlayThick, maxCut);
+        const recess = Math.max(0.20, cavityDepth - inlayThick);
+        boardMode = "engraved";
+        zNumBot = zFloor - cavityDepth + eps;
+        zNumTop = zFloor - recess;
+        if (zNumTop <= zNumBot + 0.15) zNumTop = zFloor;
+      } else {
+        cavityDepth = 0;
+        boardMode = "flat";
+        zNumBot = zFloor + eps;
+        zNumTop = zFloor + numDepth;
+      }
+
+      const parts = [{ name: "Platte", color: boardCol, mesh: buildBoardBodyMesh(outerShifted, holesShifted, cfg, m, boardMode, cavityDepth) }];
+
+      const groups = new Map();
+      for (const h of holesShifted) {
+        if (!groups.has(h.color)) groups.set(h.color, []);
+        groups.get(h.color).push(h);
+      }
+
+      const multiCol = groups.size > 1;
+      let idx = 1;
+      for (const [colHex, hList] of groups.entries()) {
+        const nVerts = [], nTris = [];
+        for (const h of hList) {
+          const glyphs = buildNumberGlyphs2d(h.num, h.x, h.y, m.holeRadius);
+          for (const g of glyphs) addExtrudedDigitSolid(nVerts, nTris, g.outer, g.islands, zNumBot, zNumTop);
+        }
+        parts.push({
+          name: multiCol ? `Zahlen_${idx}_${colHex.slice(1)}` : "Zahlen",
+          color: colHex,
+          mesh: { verts: nVerts, tris: nTris },
+        });
+        idx++;
+      }
+      return parts;
+    }
+
+    function xmlEsc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function build3mfBytes(parts, assemblyName) {
+      const lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<model unit="millimeter" xml:lang="de-DE" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">',
+        `  <metadata name="Title">${xmlEsc(assemblyName)}</metadata>`,
+        '  <metadata name="Application">Baum-Staender-Generator</metadata>',
+        '  <resources>',
+        '    <basematerials id="1">',
+      ];
+      for (const part of parts) {
+        lines.push(`      <base name="${xmlEsc(part.name)}" displaycolor="${normalizeHex(part.color)}FF"/>`);
+      }
+      lines.push('    </basematerials>');
+
+      const objIds = [];
+      for (let idx = 0; idx < parts.length; idx++) {
+        const part = parts[idx];
+        const oid = idx + 2;
+        objIds.push(oid);
+        lines.push(`    <object id="${oid}" name="${xmlEsc(part.name)}" type="model" pid="1" pindex="${idx}">`);
+        lines.push('      <mesh>');
+        lines.push('        <vertices>');
+        for (let i = 0; i < part.mesh.verts.length; i++) {
+          const v = part.mesh.verts[i];
+          lines.push(`          <vertex x="${v[0].toFixed(4)}" y="${v[1].toFixed(4)}" z="${v[2].toFixed(4)}"/>`);
+        }
+        lines.push('        </vertices>');
+        lines.push('        <triangles>');
+        for (let i = 0; i < part.mesh.tris.length; i++) {
+          const t = part.mesh.tris[i];
+          lines.push(`          <triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`);
+        }
+        lines.push('        </triangles>');
+        lines.push('      </mesh>');
+        lines.push('    </object>');
+      }
+
+      let buildId = objIds[0];
+      if (objIds.length > 1) {
+        buildId = objIds.length + 2;
+        lines.push(`    <object id="${buildId}" name="${xmlEsc(assemblyName)}" type="model">`);
+        lines.push('      <components>');
+        for (const oid of objIds) lines.push(`        <component objectid="${oid}"/>`);
+        lines.push('      </components>');
+        lines.push('    </object>');
+      }
+
+      lines.push('  </resources>', '  <build>', `    <item objectid="${buildId}"/>`, '  </build>', '</model>', '');
+
+      const enc = new TextEncoder();
+      const contentTypes = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n</Types>\n';
+      const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n  <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n';
+
+      return buildZip([
+        { name: "[Content_Types].xml", data: enc.encode(contentTypes) },
+        { name: "_rels/.rels", data: enc.encode(rels) },
+        { name: "3D/3dmodel.model", data: enc.encode(lines.join("\n")) },
+      ]);
+    }
+
+    function buildBinarySTL(mesh, headerText) {
+      const nTris = mesh.tris.length;
+      const buf = new ArrayBuffer(84 + nTris * 50);
+      const u8 = new Uint8Array(buf);
+      const dv = new DataView(buf);
+      const enc = new TextEncoder().encode(headerText.slice(0, 80));
+      u8.fill(32, 0, 80);
+      u8.set(enc.slice(0, 80), 0);
+      dv.setUint32(80, nTris, true);
+
+      let off = 84;
+      const verts = mesh.verts;
+      for (let i = 0; i < nTris; i++) {
+        const [a, b, c] = mesh.tris[i];
+        const va = verts[a], vb = verts[b], vc = verts[c];
+        const ux = vb[0] - va[0], uy = vb[1] - va[1], uz = vb[2] - va[2];
+        const vx = vc[0] - va[0], vy = vc[1] - va[1], vz = vc[2] - va[2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const nl = Math.hypot(nx, ny, nz);
+        if (nl > 1e-12) { nx /= nl; ny /= nl; nz /= nl; } else { nx = 0; ny = 0; nz = 1; }
+        dv.setFloat32(off, nx, true); dv.setFloat32(off + 4, ny, true); dv.setFloat32(off + 8, nz, true);
+        dv.setFloat32(off + 12, va[0], true); dv.setFloat32(off + 16, va[1], true); dv.setFloat32(off + 20, va[2], true);
+        dv.setFloat32(off + 24, vb[0], true); dv.setFloat32(off + 28, vb[1], true); dv.setFloat32(off + 32, vb[2], true);
+        dv.setFloat32(off + 36, vc[0], true); dv.setFloat32(off + 40, vc[1], true); dv.setFloat32(off + 44, vc[2], true);
+        dv.setUint16(off + 48, 0, true);
+        off += 50;
+      }
+      return u8;
+    }
+
+    const CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[n] = c >>> 0;
+      }
+      return t;
+    })();
+
+    function crc32(bytes) {
+      let c = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function buildZip(files) {
+      const enc = new TextEncoder();
+      const localParts = [], centralParts = [];
+      let offset = 0;
+
+      for (const f of files) {
+        const nameBytes = enc.encode(f.name);
+        const data = f.data;
+        const crc = crc32(data);
+
+        const lh = new ArrayBuffer(30 + nameBytes.length);
+        const ldv = new DataView(lh), lu8 = new Uint8Array(lh);
+        ldv.setUint32(0, 0x04034B50, true); ldv.setUint16(4, 20, true); ldv.setUint16(6, 0x0800, true);
+        ldv.setUint16(8, 0, true); ldv.setUint32(14, crc, true);
+        ldv.setUint32(18, data.length, true); ldv.setUint32(22, data.length, true);
+        ldv.setUint16(26, nameBytes.length, true);
+        lu8.set(nameBytes, 30);
+        localParts.push(lu8, data);
+
+        const ch = new ArrayBuffer(46 + nameBytes.length);
+        const cdv = new DataView(ch), cu8 = new Uint8Array(ch);
+        cdv.setUint32(0, 0x02014B50, true); cdv.setUint16(4, 20, true); cdv.setUint16(6, 20, true);
+        cdv.setUint16(8, 0x0800, true); cdv.setUint16(10, 0, true);
+        cdv.setUint32(16, crc, true); cdv.setUint32(20, data.length, true); cdv.setUint32(24, data.length, true);
+        cdv.setUint16(28, nameBytes.length, true); cdv.setUint32(42, offset, true);
+        cu8.set(nameBytes, 46);
+        centralParts.push(cu8);
+
+        offset += lu8.length + data.length;
+      }
+
+      const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+      const eocd = new ArrayBuffer(22);
+      const edv = new DataView(eocd);
+      edv.setUint32(0, 0x06054B50, true);
+      edv.setUint16(8, files.length, true); edv.setUint16(10, files.length, true);
+      edv.setUint32(12, cdSize, true); edv.setUint32(16, offset, true);
+
+      const out = new Uint8Array(offset + cdSize + 22);
+      let pos = 0;
+      for (const p of localParts) { out.set(p, pos); pos += p.length; }
+      for (const p of centralParts) { out.set(p, pos); pos += p.length; }
+      out.set(new Uint8Array(eocd), pos);
+      return out;
+    }
+
+    function buildReadmeText(plan) {
+      const { cfg, m } = plan;
+      const styles = { inlay: "Bündige Farbeinlage (plan)", engraved: "Vertieft + farbig", embossed: "Erhaben + farbig", none: "Aus" };
+      const lines = [
+        "BAUM- & FIGUREN-STÄNDER – DRUCK- & MONTAGEANLEITUNG",
+        "===================================================",
+        "",
+        `Modus:            ${cfg.testPiece ? "Passungs-Teststück (2x2)" : `${plan.totalHoles} Löcher (${plan.cols} × ${plan.rows})`}`,
+        `Exportformat:     ${cfg.exportFormat.toUpperCase()}`,
+        `Gesamtboard:      ${plan.totalWidth.toFixed(1)} × ${plan.totalHeight.toFixed(1)} × ${m.boardHeight.toFixed(1)} mm`,
+        `Teilung:          ${plan.nx} × ${plan.ny} = ${plan.tiles.length} Platte(n) für Druckbett ${cfg.bedX} × ${cfg.bedY} mm`,
+        `Nummerierung:     ${styles[cfg.numberStyle]} · ${m.effectiveNumberDepth.toFixed(2)} mm (Nr. ${cfg.startNumber}–${cfg.startNumber + plan.totalHoles - 1})`,
+        `Plattenfarbe:     ${plan.boardColor}`,
+        `Zahlenfarbe(n):   ${plan.usedNumColors.join(", ") || "—"}`,
+        "",
+        "Mehrfarb-Druck (.3mf in Bambu Studio / OrcaSlicer / PrusaSlicer / Cura):",
+        "  - Die .3mf-Datei speichert Platte und Zahlen als getrennte, exakt ausgerichtete",
+        "    Teilkörper inkl. Farbwerten (displaycolor).",
+        "  - Im Slicer beim Laden 'Als einzelnes Objekt mit mehreren Teilen' bestätigen:",
+        "    Farben werden direkt erkannt und lassen sich deinen AMS/MMU-Slots zuordnen.",
+        "",
+        "Druck-Empfehlung (PLA / PETG):",
+        "  - Schichthöhe 0,20 mm (bei 0,60 mm Farbschicht = 3 Schichten für volle Deckkraft)",
+        "  - 3 Wandlinien | 15–20% Infill | KEINE Stützstruktur nötig",
+        "  - Elefantenfuß-Kompensation 0,1–0,2 mm aktivieren",
+      ];
+      return lines.join("\n") + "\n";
+    }
+
+    function triggerDownload(bytes, filename, mime = "application/octet-stream") {
+      const blob = new Blob([bytes], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    // =========================================================================
+    // 5. App State & UI Wiring
+    // =========================================================================
+    const DEFAULTS = {
+      holes: 100,
+      manualCols: null,
+      testPiece: false,
+      bedX: 220,
+      bedY: 220,
+      bedMargin: 10,
+      baseDiameter: 17.76,
+      baseHeight: 2.37,
+      canopyDiameter: 26.57,
+      holeClearance: 0.50,
+      canopyGap: 2.50,
+      pocketDepth: 2.40,
+      floorThickness: 2.60,
+      throughHole: false,
+      holeChamfer: 0.50,
+      outerPadding: 2.00,
+      cornerRadius: 4.00,
+      jointClearance: 0.20,
+      numberStyle: "inlay",
+      numberDepth: 0.60,
+      startNumber: 1,
+      boardColor: "#2B303A",
+      numberColor: "#FFFFFF",
+      colorRules: "",
+      exportFormat: "3mf",
+    };
+
+    const state = { ...DEFAULTS };
+    let currentPlan = null;
+    let viewMode = "3d";
+    let showTrees = false;
+    let useRealColors = true;
+    let explodeMm = 10;
+    let camYaw = -0.35;
+    let camPitch = 0.92;
+    let camZoom = 1.0;
+
+    const $ = id => document.getElementById(id);
+    const fmtNum = (v, dec = 1) => v.toFixed(dec).replace(".", ",");
+
+    function getThemeColors() {
+      const cs = getComputedStyle(document.documentElement);
+      const get = (v, fb) => cs.getPropertyValue(v).trim() || fb;
+      const isLight = document.documentElement.classList.contains("light");
+      return {
+        bg: get("--background", isLight ? "#f8fafc" : "#0f172a"),
+        card: get("--card", isLight ? "#ffffff" : "#1e293b"),
+        border: get("--border", isLight ? "#cbd5e1" : "#334155"),
+        fg: get("--foreground", isLight ? "#0f172a" : "#f8fafc"),
+        muted: get("--muted-foreground", isLight ? "#475569" : "#94a3b8"),
+        primary: get("--primary", "#3b82f6"),
+        success: get("--success", "#10b981"),
+        warning: get("--warning", "#f59e0b"),
+        charts: [
+          get("--chart-1", "#3b82f6"),
+          get("--chart-2", "#10b981"),
+          get("--chart-3", "#f59e0b"),
+          get("--chart-4", "#8b5cf6"),
+          get("--chart-5", "#ec4899"),
+          get("--chart-6", "#06b6d4"),
+        ],
+        isLight,
+      };
+    }
+
+    function hexOrCssToRgb(colorStr) {
+      const c = document.createElement("canvas");
+      c.width = 1; c.height = 1;
+      const ctx2 = c.getContext("2d");
+      ctx2.fillStyle = colorStr;
+      ctx2.fillRect(0, 0, 1, 1);
+      const d = ctx2.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2]];
+    }
+
+    function shadeRgb(rgb, factor) {
+      return `rgb(${Math.min(255, Math.max(0, Math.round(rgb[0] * factor)))},${Math.min(255, Math.max(0, Math.round(rgb[1] * factor)))},${Math.min(255, Math.max(0, Math.round(rgb[2] * factor)))})`;
+    }
+
+    function updateUI() {
+      currentPlan = planBoard(state);
+      const { cfg, m, totalHoles, cols, rows, nx, ny, totalWidth, totalHeight, tiles, warnings, boardColor, usedNumColors } = currentPlan;
+
+      document.querySelectorAll(".preset-btn").forEach(btn => {
+        const p = btn.dataset.preset;
+        const active = (p === "test" && cfg.testPiece) || (!cfg.testPiece && Number(p) === cfg.holes);
+        btn.classList.toggle("bg-[var(--primary)]", active);
+        btn.classList.toggle("text-[var(--primary-foreground)]", active);
+        btn.classList.toggle("bg-[var(--secondary)]", !active);
+        btn.classList.toggle("text-[var(--secondary-foreground)]", !active);
+      });
+
+      $("testPieceBanner").classList.toggle("hidden", !cfg.testPiece);
+      $("normalHoleControls").classList.toggle("opacity-40", cfg.testPiece);
+      $("normalHoleControls").classList.toggle("pointer-events-none", cfg.testPiece);
+
+      const numsOff = cfg.numberStyle === "none" || m.isThrough;
+      $("numberColorBlock").classList.toggle("opacity-40", numsOff);
+      $("numberColorBlock").classList.toggle("pointer-events-none", numsOff);
+      $("numberDetailInputs").classList.toggle("opacity-40", numsOff);
+      $("numberDetailInputs").classList.toggle("pointer-events-none", numsOff);
+
+      $("hexNumberColor").textContent = normalizeHex(cfg.numberColor);
+      $("hexBoardColor").textContent = boardColor;
+      const totalSlots = 1 + usedNumColors.length;
+      $("colorSlotBadge").textContent = totalSlots === 1 ? "1 Farbe" : `${totalSlots} Farben (3MF)`;
+
+      $("valHoleClearance").textContent = `+${fmtNum(cfg.holeClearance, 2)} mm (Ø ${fmtNum(m.holeDiameter, 2)})`;
+      $("valCanopyGap").textContent = `${fmtNum(cfg.canopyGap, 2)} mm`;
+      const jtDesc = cfg.jointClearance <= 0.15 ? "stramm" : cfg.jointClearance >= 0.30 ? "locker" : "normal";
+      $("valJointClearance").textContent = `${fmtNum(cfg.jointClearance, 2)} mm (${jtDesc})`;
+      $("labelGridPreview").textContent = `${cols} × ${rows}`;
+
+      $("kpiBoardSize").textContent = `${fmtNum(totalWidth, 1)} × ${fmtNum(totalHeight, 1)} × ${fmtNum(m.boardHeight, 1)} mm`;
+      $("kpiGridInfo").textContent = cfg.testPiece ? "Passungs-Teststück (2×2)" : `${totalHoles} Löcher · Raster ${cols} × ${rows}`;
+
+      $("kpiTileCount").textContent = tiles.length === 1 ? "1 Platte (einteilig)" : `${tiles.length} Platten (${nx} × ${ny})`;
+      const allFit = tiles.every(t => t.fitsBed);
+      const fitEl = $("kpiBedFit");
+      fitEl.textContent = allFit ? `✓ Passt auf ${cfg.bedX} × ${cfg.bedY} mm` : `⚠ Zu groß für ${cfg.bedX} × ${cfg.bedY} mm`;
+      fitEl.style.color = allFit ? "var(--success)" : "var(--warning)";
+
+      const endNum = cfg.startNumber + totalHoles - 1;
+      const dots = [boardColor, ...usedNumColors].slice(0, 5).map(c =>
+        `<span class="inline-block w-3 h-3 rounded-full border border-[var(--border)] shrink-0" style="background:${c}" title="${c}"></span>`
+      ).join("");
+      $("kpiHolePitch").innerHTML = `<span>Nr. ${cfg.startNumber}–${endNum}</span><span class="flex items-center gap-0.5">${dots}</span>`;
+      const styleShort = { inlay: "Bündig farbig", engraved: "Vertieft + farbig", embossed: "Erhaben + farbig", none: "Ohne Nummern" }[cfg.numberStyle];
+      $("kpiDepthInfo").textContent = `${styleShort} · Ø ${fmtNum(m.holeDiameter, 2)} mm`;
+
+      const totalGrams = tiles.reduce((s, t) => s + t.estPlaGrams, 0);
+      $("kpiFilament").textContent = `ca. ${fmtNum(totalGrams, 0)} g PLA`;
+
+      const fmtExt = cfg.exportFormat === "3mf" ? ".3mf" : ".stl";
+      if (tiles.length === 1 && cfg.exportFormat !== "stl_split") {
+        $("btnDownloadAllLabel").textContent = `${fmtExt.toUpperCase().slice(1)} herunterladen`;
+      } else {
+        $("btnDownloadAllLabel").textContent = `Alle ${tiles.length} Teile als ZIP (${fmtExt}) laden`;
+      }
+
+      $("explodeWrap").classList.toggle("hidden", tiles.length <= 1);
+
+      const setTab = (el, on) => {
+        el.classList.toggle("bg-[var(--primary)]", on);
+        el.classList.toggle("text-[var(--primary-foreground)]", on);
+        el.classList.toggle("text-[var(--muted-foreground)]", !on);
+      };
+      setTab($("btnView3D"), viewMode === "3d");
+      setTab($("btnView2D"), viewMode === "2d");
+      $("canvasHint").textContent = viewMode === "3d"
+        ? "Ziehen zum Drehen · Scrollen zum Zoomen"
+        : "Draufsicht mit Loch-Nummern, Farben & Druckbett-Rahmen";
+
+      const wb = $("warningsBox");
+      if (warnings.length) {
+        wb.classList.remove("hidden");
+        wb.innerHTML = warnings.map(w => `<div class="text-xs p-2 rounded-lg border border-[var(--warning)]/40 bg-[var(--warning)]/10 text-[var(--foreground)]">⚠ ${w}</div>`).join("");
+      } else { wb.classList.add("hidden"); wb.innerHTML = ""; }
+
+      const tc = getThemeColors();
+      const grid = $("tilesGrid");
+      grid.innerHTML = tiles.map((t, idx) => {
+        const barCol = useRealColors ? boardColor : tc.charts[idx % tc.charts.length];
+        const numDots = t.tileNumColors.slice(0, 4).map(c =>
+          `<span class="inline-block w-2.5 h-2.5 rounded-full border border-[var(--border)]" style="background:${c}" title="Zahlenfarbe ${c}"></span>`
+        ).join("");
+        return `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-3 h-9 rounded-full shrink-0 border border-[var(--border)]" style="background:${barCol}"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate flex items-center gap-1.5">
+                  <span>${t.label}</span>
+                  <span class="font-normal text-[var(--muted-foreground)]">(${t.numRange})</span>
+                  <span class="flex items-center gap-0.5">${numDots}</span>
+                </div>
+                <div class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">${fmtNum(t.bboxX, 1)} × ${fmtNum(t.bboxY, 1)} × ${fmtNum(m.boardHeight, 1)} mm · ~${fmtNum(t.estPlaGrams, 1)} g</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-dl-3mf="${idx}" class="dl-3mf-btn px-2 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer" title="Mehrfarbige 3MF-Datei (mit Farben)">
+                .3MF
+              </button>
+              <button data-dl-stl="${idx}" class="dl-stl-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] transition cursor-pointer" title="Einfarbige Binary-STL">
+                .STL
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".dl-3mf-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const tile = currentPlan.tiles[Number(btn.dataset.dl3mf)];
+          const parts = buildTileMulticolorParts(tile, currentPlan.cfg, currentPlan.m);
+          const bytes = build3mfBytes(parts, tile.name);
+          triggerDownload(bytes, `${tile.name}.3mf`, "model/3mf");
+        });
+      });
+
+      grid.querySelectorAll(".dl-stl-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const tile = currentPlan.tiles[Number(btn.dataset.dlStl)];
+          const mesh = buildTileMesh(tile, currentPlan.cfg, currentPlan.m);
+          const stl = buildBinarySTL(mesh, `Baum-Staender ${tile.name}`);
+          triggerDownload(stl, `${tile.name}.stl`);
+        });
+      });
+
+      renderCanvas();
+    }
+
+    // =========================================================================
+    // 6. Interaktive 3D- & 2D-Canvas-Vorschau (mit echten Druckfarben!)
+    // =========================================================================
+    const canvas = $("previewCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: rect.width, h: rect.height };
+    }
+
+    function renderCanvas() {
+      if (!currentPlan) return;
+      const { w, h } = resizeCanvas();
+      const tc = getThemeColors();
+      ctx.clearRect(0, 0, w, h);
+      if (viewMode === "3d") render3D(w, h, tc);
+      else render2D(w, h, tc);
+    }
+
+    function render3D(w, h, tc) {
+      const plan = currentPlan;
+      const { cfg, m, tiles, nx, ny, boardColor } = plan;
+      const H = m.boardHeight;
+      const exp = tiles.length > 1 ? explodeMm : 0;
+
+      const spanX = plan.totalWidth + (nx - 1) * exp;
+      const spanY = plan.totalHeight + (ny - 1) * exp;
+      const centerX = plan.cols * m.pitch * 0.5 + ((nx - 1) * exp) * 0.5;
+      const centerY = plan.rows * m.pitch * 0.5 + ((ny - 1) * exp) * 0.5;
+
+      const baseScale = (Math.min(w, h) * 0.74) / Math.max(spanX, spanY, 60);
+      const scale = baseScale * camZoom;
+      const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
+      const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+
+      function proj(x, y, z) {
+        const dx = x - centerX, dy = y - centerY;
+        const x1 = dx * cy - dy * sy, y1 = dx * sy + dy * cy;
+        return [w * 0.5 + x1 * scale, h * 0.52 - (z * cp + y1 * sp) * scale, y1 * cp - z * sp];
+      }
+
+      const Lx = 0.45, Ly = -0.55, Lz = 0.70;
+      const Ll = Math.hypot(Lx, Ly, Lz);
+      const lx = Lx / Ll, ly = Ly / Ll, lz = Lz / Ll;
+
+      const tileOrder = tiles.map((tile, idx) => {
+        const ox = tile.tx * exp, oy = tile.ty * exp;
+        const p = proj((tile.x0 + tile.x1) * 0.5 + ox, (tile.y0 + tile.y1) * 0.5 + oy, H * 0.5);
+        return { tile, idx, ox, oy, depth: p[2] };
+      }).sort((a, b) => b.depth - a.depth);
+
+      const nPreviewSeg = 20;
+      const cA = [], sA = [];
+      for (let i = 0; i < nPreviewSeg; i++) { const a = (2 * Math.PI * i) / nPreviewSeg; cA.push(Math.cos(a)); sA.push(Math.sin(a)); }
+
+      for (const item of tileOrder) {
+        const { tile, idx, ox, oy } = item;
+        const baseCss = useRealColors ? boardColor : tc.charts[idx % tc.charts.length];
+        const rgb = hexOrCssToRgb(baseCss);
+        const lum = (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) / 255;
+        const edgeStroke = lum < 0.28 ? "rgba(255,255,255,0.22)" : shadeRgb(rgb, 0.52);
+
+        const poly = tile.outerPoly, n = poly.length;
+        const pBot = poly.map(([x, y]) => proj(x + ox, y + oy, 0));
+        const pTop = poly.map(([x, y]) => proj(x + ox, y + oy, H));
+
+        // 1. Bodenschatten
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) { const [sx, sy2] = pBot[i]; if (i === 0) ctx.moveTo(sx, sy2 + 5); else ctx.lineTo(sx, sy2 + 5); }
+        ctx.closePath();
+        ctx.fillStyle = tc.isLight ? "rgba(15,23,42,0.10)" : "rgba(0,0,0,0.40)";
+        ctx.fill();
+        ctx.restore();
+
+        // 2. Außenwände
+        const walls = [];
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          const [ax, ay] = poly[i], [bx, by] = poly[j];
+          const ex = bx - ax, ey = by - ay, el = Math.hypot(ex, ey);
+          if (el < 1e-6) continue;
+          const dotL = Math.max(0, (ey / el) * lx + (-ex / el) * ly);
+          const shade = 0.55 + 0.40 * dotL;
+          walls.push({ i, j, depth: (pBot[i][2] + pBot[j][2] + pTop[i][2] + pTop[j][2]) * 0.25, fill: shadeRgb(rgb, shade) });
+        }
+        walls.sort((a, b) => b.depth - a.depth);
+        for (const wl of walls) {
+          const a = pBot[wl.i], b = pBot[wl.j], c = pTop[wl.j], d = pTop[wl.i];
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath();
+          ctx.fillStyle = wl.fill; ctx.fill();
+        }
+
+        // 3. Oberseite mit Löchern (evenodd)
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) { const [sx, sy2] = pTop[i]; if (i === 0) ctx.moveTo(sx, sy2); else ctx.lineTo(sx, sy2); }
+        ctx.closePath();
+
+        const rTop = m.topHoleRadius, rHole = m.holeRadius;
+        const holeTopPtsList = [];
+        for (const hole of tile.holes) {
+          const ptsH = [];
+          for (let i = 0; i < nPreviewSeg; i++) ptsH.push(proj(hole.x + ox + rTop * cA[i], hole.y + oy + rTop * sA[i], H));
+          holeTopPtsList.push(ptsH);
+          ctx.moveTo(ptsH[0][0], ptsH[0][1]);
+          for (let i = 1; i < nPreviewSeg; i++) ctx.lineTo(ptsH[i][0], ptsH[i][1]);
+          ctx.closePath();
+        }
+
+        const topShade = 0.85 + 0.15 * lz;
+        ctx.fillStyle = shadeRgb(rgb, topShade);
+        ctx.fill("evenodd");
+        ctx.strokeStyle = edgeStroke;
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        // 4. Loch-Innenwände, Taschenböden & farbige 3D-Ziffern
+        const zFloor = m.isThrough ? 0 : cfg.floorThickness;
+        const showNums3d = !m.isThrough && m.effectiveNumberDepth > 0;
+        const zGlyph = cfg.numberStyle === "embossed" ? (zFloor + m.effectiveNumberDepth) : (cfg.numberStyle === "engraved" ? (zFloor - m.effectiveNumberDepth * 0.5) : zFloor);
+
+        for (let hIdx = 0; hIdx < tile.holes.length; hIdx++) {
+          const hole = tile.holes[hIdx];
+          const topRing = holeTopPtsList[hIdx];
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(topRing[0][0], topRing[0][1]);
+          for (let i = 1; i < nPreviewSeg; i++) ctx.lineTo(topRing[i][0], topRing[i][1]);
+          ctx.closePath();
+          ctx.clip();
+
+          // Innenwand
+          ctx.fillStyle = shadeRgb(rgb, 0.52);
+          ctx.fill();
+
+          // Taschenboden
+          ctx.beginPath();
+          for (let i = 0; i < nPreviewSeg; i++) {
+            const pf = proj(hole.x + ox + rHole * cA[i], hole.y + oy + rHole * sA[i], zFloor);
+            if (i === 0) ctx.moveTo(pf[0], pf[1]); else ctx.lineTo(pf[0], pf[1]);
+          }
+          ctx.closePath();
+          ctx.fillStyle = m.isThrough ? tc.bg : shadeRgb(rgb, 0.82);
+          ctx.fill();
+
+          // Echte farbige 3D-Vektorziffern im Taschenboden!
+          if (showNums3d) {
+            const glyphs = buildNumberGlyphs2d(hole.num, hole.x + ox, hole.y + oy, rHole);
+            ctx.beginPath();
+            for (const g of glyphs) {
+              const pO = g.outer.map(([x, y]) => proj(x, y, zGlyph));
+              ctx.moveTo(pO[0][0], pO[0][1]);
+              for (let i = 1; i < pO.length; i++) ctx.lineTo(pO[i][0], pO[i][1]);
+              ctx.closePath();
+              for (const isl of g.islands) {
+                const pI = isl.map(([x, y]) => proj(x, y, zGlyph));
+                ctx.moveTo(pI[0][0], pI[0][1]);
+                for (let i = 1; i < pI.length; i++) ctx.lineTo(pI[i][0], pI[i][1]);
+                ctx.closePath();
+              }
+            }
+            ctx.fillStyle = hole.color;
+            ctx.fill("evenodd");
+          }
+
+          ctx.restore();
+
+          ctx.beginPath();
+          ctx.moveTo(topRing[0][0], topRing[0][1]);
+          for (let i = 1; i < nPreviewSeg; i++) ctx.lineTo(topRing[i][0], topRing[i][1]);
+          ctx.closePath();
+          ctx.strokeStyle = edgeStroke;
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+
+        // 5. Optionale halbtransparente Mini-Bäume
+        if (showTrees) {
+          const treeList = tile.holes.map(hole => {
+            const p = proj(hole.x + ox, hole.y + oy, H + 10);
+            return { hx: hole.x + ox, hy: hole.y + oy, depth: p[2] };
+          }).sort((a, b) => b.depth - a.depth);
+          const baseR = cfg.baseDiameter * 0.5, canopyR = cfg.canopyDiameter * 0.5;
+          const zCanopyStart = (m.isThrough ? 0 : cfg.floorThickness) + cfg.baseHeight;
+
+          for (const tr of treeList) {
+            const pBase = proj(tr.hx, tr.hy, zCanopyStart + 2);
+            const pMid = proj(tr.hx, tr.hy, zCanopyStart + 10);
+            const pTopT = proj(tr.hx, tr.hy, zCanopyStart + 19);
+            const rBasePx = baseR * scale, rCanPx = canopyR * scale;
+            ctx.beginPath(); ctx.ellipse(pBase[0], pBase[1], rBasePx, rBasePx * Math.max(0.25, sp), 0, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(214, 182, 154, 0.45)"; ctx.fill();
+
+            const grad = ctx.createRadialGradient(pMid[0] - rCanPx * 0.25, pMid[1] - rCanPx * 0.25, rCanPx * 0.1, pMid[0], pMid[1], rCanPx);
+            grad.addColorStop(0, "rgba(187, 230, 207, 0.68)"); grad.addColorStop(1, "rgba(122, 179, 152, 0.50)");
+            ctx.beginPath(); ctx.ellipse(pMid[0], pMid[1], rCanPx, rCanPx * Math.max(0.55, 0.45 + 0.45 * cp), 0, 0, Math.PI * 2);
+            ctx.fillStyle = grad; ctx.fill(); ctx.strokeStyle = "rgba(74, 128, 103, 0.50)"; ctx.lineWidth = 0.8; ctx.stroke();
+
+            ctx.beginPath(); ctx.arc(pTopT[0], pTopT[1], Math.max(1.8, rCanPx * 0.2), 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(120, 53, 40, 0.72)"; ctx.fill();
+          }
+        }
+      }
+    }
+
+    function render2D(w, h, tc) {
+      const plan = currentPlan;
+      const { cfg, m, tiles, nx, ny, boardColor } = plan;
+      const exp = tiles.length > 1 ? explodeMm : 0;
+      const spanX = Math.max(plan.totalWidth + (nx - 1) * exp, cfg.bedX);
+      const spanY = Math.max(plan.totalHeight + (ny - 1) * exp, cfg.bedY);
+
+      const padX = 48, padTop = 38, padBot = 62;
+      const scale = Math.min((w - padX * 2) / spanX, (h - padTop - padBot) / spanY) * camZoom;
+      const cxWorld = plan.cols * m.pitch * 0.5 + ((nx - 1) * exp) * 0.5;
+      const cyWorld = plan.rows * m.pitch * 0.5 + ((ny - 1) * exp) * 0.5;
+      const midY = padTop + (h - padTop - padBot) * 0.5;
+      const toPx = (x, y) => [w * 0.5 + (x - cxWorld) * scale, midY - (y - cyWorld) * scale];
+      const showNums = !m.isThrough && m.effectiveNumberDepth > 0;
+
+      const boardRgb = hexOrCssToRgb(boardColor);
+
+      tiles.forEach((tile, idx) => {
+        const ox = tile.tx * exp, oy = tile.ty * exp;
+        const chartCol = tc.charts[idx % tc.charts.length];
+        const chartRgb = hexOrCssToRgb(chartCol);
+
+        ctx.beginPath();
+        tile.outerPoly.forEach(([x, y], i) => {
+          const [px, py] = toPx(x + ox, y + oy);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.fillStyle = useRealColors
+          ? `rgba(${boardRgb[0]},${boardRgb[1]},${boardRgb[2]},0.92)`
+          : `rgba(${chartRgb[0]},${chartRgb[1]},${chartRgb[2]},0.22)`;
+        ctx.fill();
+        ctx.strokeStyle = chartCol;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        const rHolePx = m.holeRadius * scale;
+        for (const hole of tile.holes) {
+          const [px, py] = toPx(hole.x + ox, hole.y + oy);
+          if (showTrees) {
+            ctx.beginPath(); ctx.arc(px, py, (cfg.canopyDiameter * 0.5) * scale, 0, Math.PI * 2);
+            ctx.strokeStyle = "rgba(16, 185, 129, 0.50)"; ctx.lineWidth = 1; ctx.stroke();
+          }
+          ctx.beginPath(); ctx.arc(px, py, m.topHoleRadius * scale, 0, Math.PI * 2);
+          ctx.fillStyle = useRealColors ? shadeRgb(boardRgb, 0.85) : tc.bg;
+          ctx.fill();
+          ctx.strokeStyle = useRealColors ? "rgba(255,255,255,0.22)" : tc.muted;
+          ctx.lineWidth = 0.8; ctx.stroke();
+
+          ctx.beginPath(); ctx.arc(px, py, rHolePx, 0, Math.PI * 2);
+          ctx.strokeStyle = useRealColors ? "rgba(255,255,255,0.35)" : tc.fg;
+          ctx.lineWidth = 1.0; ctx.stroke();
+
+          if (showNums && rHolePx >= 7) {
+            const digits = String(hole.num).length;
+            const fs = Math.max(8, Math.min(14, rHolePx * (digits >= 3 ? 0.82 : 1.02)));
+            ctx.fillStyle = useRealColors ? hole.color : tc.fg;
+            ctx.font = `700 ${fs.toFixed(1)}px ui-monospace, monospace`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(hole.num), px, py + 0.5);
+          }
+        }
+
+        const [lx, lyTop] = toPx((tile.x0 + tile.x1) * 0.5 + ox, tile.y1 + oy);
+        const ly = tile.ty === ny - 1 ? lyTop - 13 : toPx((tile.x0 + tile.x1) * 0.5 + ox, tile.y0 + oy)[1] + 13;
+        ctx.save();
+        ctx.font = "600 12px system-ui, sans-serif";
+        const lbl = `${tile.label} · ${tile.numRange} (${fmtNum(tile.bboxX, 0)}×${fmtNum(tile.bboxY, 0)})`;
+        const tw = ctx.measureText(lbl).width + 10;
+        ctx.fillStyle = tc.card; ctx.globalAlpha = 0.94;
+        ctx.fillRect(lx - tw * 0.5, ly - 9, tw, 18);
+        ctx.globalAlpha = 1; ctx.strokeStyle = chartCol; ctx.lineWidth = 1;
+        ctx.strokeRect(lx - tw * 0.5, ly - 9, tw, 18);
+        ctx.fillStyle = tc.fg; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(lbl, lx, ly);
+        ctx.restore();
+      });
+
+      const t0 = tiles[0];
+      const [bx0, by0] = toPx(t0.x0, t0.y0 + cfg.bedY);
+      const bwPx = cfg.bedX * scale, bhPx = cfg.bedY * scale;
+      ctx.save();
+      ctx.setLineDash([6, 4]); ctx.strokeStyle = tc.muted; ctx.lineWidth = 1.4;
+      ctx.strokeRect(bx0, by0, bwPx, bhPx);
+      ctx.font = "600 12px ui-monospace, monospace";
+      const bedLbl = `Druckbett ${cfg.bedX} × ${cfg.bedY} mm`;
+      const btw = ctx.measureText(bedLbl).width + 34;
+      ctx.setLineDash([]); ctx.fillStyle = tc.card; ctx.globalAlpha = 0.94;
+      ctx.fillRect(12, 12, btw, 22);
+      ctx.globalAlpha = 1; ctx.strokeStyle = tc.border; ctx.lineWidth = 1;
+      ctx.strokeRect(12, 12, btw, 22);
+      ctx.setLineDash([4, 3]); ctx.strokeStyle = tc.muted; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(20, 23); ctx.lineTo(36, 23); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = tc.muted; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText(bedLbl, 41, 23);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 7. Event-Listener
+    // =========================================================================
+    function syncInputsFromState() {
+      $("inputHoles").value = Math.min(150, state.holes);
+      $("inputHolesNum").value = state.holes;
+      $("selectColsMode").value = state.manualCols ? "manual" : "auto";
+      $("inputManualCols").classList.toggle("hidden", !state.manualCols);
+      if (state.manualCols) $("inputManualCols").value = state.manualCols;
+      $("selectNumberStyle").value = state.numberStyle;
+      $("inputNumberColor").value = normalizeHex(state.numberColor, "#FFFFFF");
+      $("inputBoardColor").value = normalizeHex(state.boardColor, "#2B303A");
+      $("inputColorRules").value = state.colorRules;
+      $("inputStartNumber").value = state.startNumber;
+      $("inputNumberDepth").value = state.numberDepth;
+      $("selectExportFormat").value = state.exportFormat;
+      $("inputBedX").value = state.bedX;
+      $("inputBedY").value = state.bedY;
+      $("inputHoleClearance").value = state.holeClearance;
+      $("inputCanopyGap").value = state.canopyGap;
+      $("inputJointClearance").value = state.jointClearance;
+      $("inputBaseDia").value = state.baseDiameter;
+      $("inputBaseH").value = state.baseHeight;
+      $("inputCanopyDia").value = state.canopyDiameter;
+      $("inputPocketDepth").value = state.pocketDepth;
+      $("inputFloor").value = state.floorThickness;
+      $("inputChamfer").value = state.holeChamfer;
+      $("inputOuterPad").value = state.outerPadding;
+      $("inputCornerR").value = state.cornerRadius;
+      $("chkThroughHole").checked = state.throughHole;
+    }
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const p = btn.dataset.preset;
+        if (p === "test") state.testPiece = true;
+        else { state.testPiece = false; state.holes = Number(p); state.manualCols = null; }
+        syncInputsFromState(); updateUI();
+      });
+    });
+
+    document.querySelectorAll(".num-swatch").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.numberColor = btn.dataset.numCol;
+        $("inputNumberColor").value = state.numberColor;
+        updateUI();
+      });
+    });
+
+    document.querySelectorAll(".board-swatch").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.boardColor = btn.dataset.boardCol;
+        $("inputBoardColor").value = state.boardColor;
+        updateUI();
+      });
+    });
+
+    $("inputNumberColor").addEventListener("input", e => { state.numberColor = normalizeHex(e.target.value, "#FFFFFF"); updateUI(); });
+    $("inputBoardColor").addEventListener("input", e => { state.boardColor = normalizeHex(e.target.value, "#2B303A"); updateUI(); });
+    $("inputColorRules").addEventListener("input", e => { state.colorRules = e.target.value; updateUI(); });
+    $("btnRules4Groups").addEventListener("click", () => {
+      const s = state.startNumber;
+      const n = state.testPiece ? 4 : state.holes;
+      const q = Math.max(1, Math.ceil(n / 4));
+      state.colorRules = `${s}-${s + q - 1}:#FFFFFF, ${s + q}-${s + 2 * q - 1}:#FACC15, ${s + 2 * q}-${s + 3 * q - 1}:#38BDF8, ${s + 3 * q}-${s + n - 1}:#F472B6`;
+      $("inputColorRules").value = state.colorRules;
+      updateUI();
+    });
+    $("btnRulesClear").addEventListener("click", () => {
+      state.colorRules = "";
+      $("inputColorRules").value = "";
+      updateUI();
+    });
+
+    $("selectExportFormat").addEventListener("change", e => { state.exportFormat = e.target.value; updateUI(); });
+    $("selectNumberStyle").addEventListener("change", e => { state.numberStyle = e.target.value; updateUI(); });
+
+    $("inputHoles").addEventListener("input", e => {
+      state.testPiece = false;
+      state.holes = Math.max(1, Math.min(200, Number(e.target.value) || 1));
+      $("inputHolesNum").value = state.holes;
+      updateUI();
+    });
+    $("inputHolesNum").addEventListener("input", e => {
+      state.testPiece = false;
+      state.holes = Math.max(1, Math.min(200, Number(e.target.value) || 1));
+      $("inputHoles").value = Math.min(150, state.holes);
+      updateUI();
+    });
+
+    $("selectColsMode").addEventListener("change", e => {
+      if (e.target.value === "manual") {
+        state.manualCols = currentPlan ? currentPlan.cols : 10;
+        $("inputManualCols").value = state.manualCols;
+        $("inputManualCols").classList.remove("hidden");
+      } else {
+        state.manualCols = null;
+        $("inputManualCols").classList.add("hidden");
+      }
+      updateUI();
+    });
+    $("inputManualCols").addEventListener("input", e => { state.manualCols = Math.max(1, Math.min(50, Number(e.target.value) || 1)); updateUI(); });
+
+    $("selectBedPreset").addEventListener("change", e => {
+      const val = e.target.value;
+      if (val === "custom") $("customBedInputs").classList.remove("hidden");
+      else {
+        $("customBedInputs").classList.add("hidden");
+        const [bx, by] = val.split("x").map(Number);
+        state.bedX = bx; state.bedY = by;
+        $("inputBedX").value = bx; $("inputBedY").value = by;
+        updateUI();
+      }
+    });
+
+    const bindNum = (id, key, min, max, isInt = false) => {
+      $(id).addEventListener("input", e => {
+        const v = Number(e.target.value);
+        if (!Number.isFinite(v)) return;
+        const clamped = Math.max(min, Math.min(max, v));
+        state[key] = isInt ? Math.round(clamped) : clamped;
+        updateUI();
+      });
+    };
+
+    bindNum("inputStartNumber", "startNumber", 0, 999, true);
+    bindNum("inputNumberDepth", "numberDepth", 0.2, 2.5);
+    bindNum("inputBedX", "bedX", 80, 600);
+    bindNum("inputBedY", "bedY", 80, 600);
+    bindNum("inputHoleClearance", "holeClearance", 0, 2);
+    bindNum("inputCanopyGap", "canopyGap", 0, 20);
+    bindNum("inputJointClearance", "jointClearance", 0.05, 0.5);
+    bindNum("inputBaseDia", "baseDiameter", 5, 80);
+    bindNum("inputBaseH", "baseHeight", 0.5, 20);
+    bindNum("inputCanopyDia", "canopyDiameter", 5, 120);
+    bindNum("inputPocketDepth", "pocketDepth", 0.8, 15);
+    bindNum("inputFloor", "floorThickness", 0, 12);
+    bindNum("inputChamfer", "holeChamfer", 0, 2.5);
+    bindNum("inputOuterPad", "outerPadding", 0, 25);
+    bindNum("inputCornerR", "cornerRadius", 0, 15);
+
+    $("chkThroughHole").addEventListener("change", e => { state.throughHole = e.target.checked; $("inputFloor").disabled = state.throughHole; updateUI(); });
+
+    $("btnResetDefaults").addEventListener("click", () => {
+      Object.assign(state, DEFAULTS);
+      $("selectBedPreset").value = "220x220";
+      $("customBedInputs").classList.add("hidden");
+      $("inputFloor").disabled = false;
+      syncInputsFromState(); updateUI();
+    });
+
+    $("btnView3D").addEventListener("click", () => { viewMode = "3d"; updateUI(); });
+    $("btnView2D").addEventListener("click", () => { viewMode = "2d"; updateUI(); });
+    $("chkRealColors").addEventListener("change", e => { useRealColors = e.target.checked; updateUI(); });
+    $("chkShowTrees").addEventListener("change", e => { showTrees = e.target.checked; renderCanvas(); });
+    $("inputExplode").addEventListener("input", e => { explodeMm = Number(e.target.value); renderCanvas(); });
+    $("btnResetCam").addEventListener("click", () => { camYaw = -0.35; camPitch = 0.92; camZoom = 1.0; renderCanvas(); });
+
+    $("btnDownloadAll").addEventListener("click", () => {
+      if (!currentPlan) return;
+      const { cfg, m, tiles } = currentPlan;
+      const fmt = cfg.exportFormat;
+
+      if (tiles.length === 1 && fmt === "3mf") {
+        const parts = buildTileMulticolorParts(tiles[0], cfg, m);
+        triggerDownload(build3mfBytes(parts, tiles[0].name), `${tiles[0].name}.3mf`, "model/3mf");
+        return;
+      }
+      if (tiles.length === 1 && fmt === "stl") {
+        const mesh = buildTileMesh(tiles[0], cfg, m);
+        triggerDownload(buildBinarySTL(mesh, `Baum-Staender ${tiles[0].name}`), `${tiles[0].name}.stl`);
+        return;
+      }
+
+      const files = [];
+      for (const t of tiles) {
+        if (fmt === "3mf") {
+          const parts = buildTileMulticolorParts(t, cfg, m);
+          files.push({ name: `${t.name}.3mf`, data: build3mfBytes(parts, t.name) });
+        } else if (fmt === "stl_split") {
+          const parts = buildTileMulticolorParts(t, cfg, m);
+          for (const p of parts) {
+            files.push({ name: `${t.name}_${p.name.toLowerCase()}.stl`, data: buildBinarySTL(p.mesh, `${t.name} ${p.name} ${p.color}`) });
+          }
+        } else {
+          const mesh = buildTileMesh(t, cfg, m);
+          files.push({ name: `${t.name}.stl`, data: buildBinarySTL(mesh, `Baum-Staender ${t.name}`) });
+        }
+      }
+      files.push({ name: "anleitung.txt", data: new TextEncoder().encode(buildReadmeText(currentPlan)) });
+      const zipName = cfg.testPiece ? `teststueck_passung_${fmt}.zip` : `baum_staender_${currentPlan.totalHoles}_${fmt}.zip`;
+      triggerDownload(buildZip(files), zipName, "application/zip");
+    });
+
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      if (viewMode === "3d") {
+        camYaw += dx * 0.008;
+        camPitch = Math.max(0.18, Math.min(1.48, camPitch + dy * 0.008));
+        renderCanvas();
+      }
+    });
+    canvas.addEventListener("pointerup", () => { dragging = false; });
+    canvas.addEventListener("pointercancel", () => { dragging = false; });
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      camZoom = Math.max(0.5, Math.min(3.5, camZoom * (e.deltaY < 0 ? 1.09 : 0.92)));
+      renderCanvas();
+    }, { passive: false });
+
+    window.addEventListener("resize", renderCanvas);
+    window.addEventListener("themechange", () => updateUI());
+
+    syncInputsFromState();
+    updateUI();
+  })();
+  </script>
+</body>
+</html>
